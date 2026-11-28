@@ -713,6 +713,89 @@ class TradeIdeaManagementTest extends TestCase
         );
     }
 
+    public function test_admin_can_add_after_image_and_publish_a_closed_result(): void
+    {
+        Storage::fake('private');
+
+        $admin = $this->adminWithPermissions([
+            'trade_ideas.view',
+            'trade_ideas.close',
+        ]);
+
+        $tradeIdea = $this->createMinimalPublished($admin);
+        $beforePath = 'trade-ideas/'.$tradeIdea->uuid.'/before.jpg';
+        Storage::disk('private')->put($beforePath, 'before-image');
+        $tradeIdea->forceFill([
+            'status' => TradeIdea::STATUS_CLOSED,
+            'closed_at' => now(),
+            'close_outcome' => TradeIdea::OUTCOME_WIN,
+            'chart_image_disk' => 'private',
+            'chart_image_path' => $beforePath,
+            'chart_image_mime_type' => 'image/jpeg',
+            'chart_image_size_bytes' => 12,
+            'show_on_website' => false,
+        ])->save();
+
+        $this->actingAs($admin, 'admin')
+            ->patch(route('admin.trade_ideas.public_result', [
+                'tradeIdea' => $tradeIdea,
+            ]), [
+                'show_on_website' => '1',
+                'after_chart_image' => UploadedFile::fake()->createWithContent(
+                    'after.png',
+                    base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=')
+                ),
+            ])
+            ->assertRedirect(route('admin.trade_ideas.show', [
+                'tradeIdea' => $tradeIdea,
+            ]));
+
+        $tradeIdea->refresh();
+        $this->assertTrue($tradeIdea->show_on_website);
+        $this->assertTrue($tradeIdea->hasAfterChartImage());
+        Storage::disk('private')->assertExists($tradeIdea->after_chart_image_path);
+
+        $this->actingAs($admin, 'admin')
+            ->get(route('admin.trade_ideas.after_chart_image', [
+                'tradeIdea' => $tradeIdea,
+            ]))
+            ->assertOk()
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
+    }
+
+    public function test_closed_result_cannot_be_published_without_after_image(): void
+    {
+        Storage::fake('private');
+
+        $admin = $this->adminWithPermissions([
+            'trade_ideas.close',
+        ]);
+        $tradeIdea = $this->createMinimalPublished($admin);
+        $beforePath = 'trade-ideas/'.$tradeIdea->uuid.'/before.jpg';
+        Storage::disk('private')->put($beforePath, 'before-image');
+        $tradeIdea->forceFill([
+            'status' => TradeIdea::STATUS_CLOSED,
+            'closed_at' => now(),
+            'close_outcome' => TradeIdea::OUTCOME_BREAKEVEN,
+            'chart_image_disk' => 'private',
+            'chart_image_path' => $beforePath,
+            'chart_image_mime_type' => 'image/jpeg',
+            'chart_image_size_bytes' => 12,
+            'show_on_website' => false,
+        ])->save();
+
+        $this->actingAs($admin, 'admin')
+            ->from(route('admin.trade_ideas.show', ['tradeIdea' => $tradeIdea]))
+            ->patch(route('admin.trade_ideas.public_result', [
+                'tradeIdea' => $tradeIdea,
+            ]), [
+                'show_on_website' => '1',
+            ])
+            ->assertSessionHasErrors('after_chart_image');
+
+        $this->assertFalse($tradeIdea->fresh()->show_on_website);
+    }
+
     public function test_long_term_market_filter_separates_cse_india_and_international_stocks(): void
     {
         $admin = $this->adminWithPermissions([

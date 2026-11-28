@@ -8,6 +8,7 @@ use App\Http\Requests\Admin\TradeIdeas\StoreTradeIdeaRequest;
 use App\Http\Requests\Admin\TradeIdeas\StoreTradeIdeaUpdateRequest;
 use App\Http\Requests\Admin\TradeIdeas\UpdateTradeIdeaPublicationRequest;
 use App\Http\Requests\Admin\TradeIdeas\UpdateTradeIdeaRequest;
+use App\Http\Requests\Admin\TradeIdeas\UpdatePublicTradeResultRequest;
 use App\Models\AdminUser;
 use App\Models\AuditLog;
 use App\Models\TradeIdea;
@@ -503,6 +504,29 @@ class TradeIdeaController extends Controller
                 'Expires' => '0',
                 'X-Content-Type-Options' => 'nosniff',
                 'Content-Disposition' => 'inline',
+            ]
+        );
+    }
+
+    public function afterChartImage(TradeIdea $tradeIdea): StreamedResponse
+    {
+        $admin = $this->authenticatedAdmin();
+        $this->requirePermission($admin, 'trade_ideas.view');
+
+        abort_unless(
+            $tradeIdea->hasAfterChartImage()
+                && $tradeIdea->after_chart_image_disk === 'private'
+                && Storage::disk('private')->exists($tradeIdea->after_chart_image_path),
+            404
+        );
+
+        return Storage::disk('private')->response(
+            $tradeIdea->after_chart_image_path,
+            null,
+            [
+                'Content-Type' => $tradeIdea->after_chart_image_mime_type ?: 'application/octet-stream',
+                'Cache-Control' => 'private, no-store, no-cache, max-age=0',
+                'X-Content-Type-Options' => 'nosniff',
             ]
         );
     }
@@ -1321,6 +1345,73 @@ class TradeIdeaController extends Controller
                 'success',
                 'Trade Idea closed successfully.'
             );
+    }
+
+    public function publicResult(
+        UpdatePublicTradeResultRequest $request,
+        TradeIdea $tradeIdea
+    ): RedirectResponse {
+        $admin = $this->authenticatedAdmin();
+        $this->requirePermission($admin, 'trade_ideas.close');
+        $validated = $request->validated();
+        $newImage = $this->storeChartImage(
+            $request->file('after_chart_image'),
+            $tradeIdea->uuid.'/after'
+        );
+        $oldImage = null;
+
+        try {
+            DB::transaction(function () use ($tradeIdea, $validated, $newImage, $admin, $request, &$oldImage): void {
+                $locked = TradeIdea::query()->lockForUpdate()->findOrFail($tradeIdea->id);
+                abort_unless($locked->isClosed(), 422, 'Only a closed Trade Idea result can be updated.');
+                $locked->load('targets');
+                $before = $this->auditSnapshot($locked);
+
+                if ($newImage !== null) {
+                    $oldImage = [
+                        'disk' => $locked->after_chart_image_disk,
+                        'path' => $locked->after_chart_image_path,
+                    ];
+                    $locked->after_chart_image_disk = $newImage['disk'];
+                    $locked->after_chart_image_path = $newImage['path'];
+                    $locked->after_chart_image_mime_type = $newImage['mime_type'];
+                    $locked->after_chart_image_size_bytes = $newImage['size_bytes'];
+                }
+
+                $locked->show_on_website = (bool) $validated['show_on_website'];
+                $locked->updated_by_admin_id = $admin->id;
+                $locked->save();
+                $locked->load('targets');
+                [$oldValues, $newValues] = $this->auditChanges($before, $this->auditSnapshot($locked));
+
+                AuditLog::record(
+                    actorType: 'ADMIN',
+                    actorId: $admin->id,
+                    action: 'TRADE_IDEA_PUBLIC_RESULT_UPDATED',
+                    module: 'TRADE_IDEAS',
+                    targetType: 'TRADE_IDEA',
+                    targetId: $locked->id,
+                    oldValues: $oldValues,
+                    newValues: $newValues,
+                    ipAddress: $request->ip(),
+                    userAgent: $request->userAgent()
+                );
+            });
+        } catch (\Throwable $exception) {
+            if ($newImage !== null) {
+                $this->deleteChartImage($newImage['disk'], $newImage['path']);
+            }
+            throw $exception;
+        }
+
+        if ($newImage !== null && is_array($oldImage)) {
+            $this->deleteChartImage($oldImage['disk'] ?? null, $oldImage['path'] ?? null);
+        }
+
+        return redirect()->route('admin.trade_ideas.show', ['tradeIdea' => $tradeIdea])
+            ->with('success', $validated['show_on_website']
+                ? 'Completed result published to the website.'
+                : 'Completed result hidden from the website.');
     }
 
     public function destroy(

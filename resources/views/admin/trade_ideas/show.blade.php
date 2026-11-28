@@ -387,6 +387,66 @@
         @endif
 
         @if(
+            $tradeIdea->isClosed()
+            && ($permissions['close'] ?? false)
+        )
+            <div class="action-box">
+                <h3>Completed Result Website</h3>
+                <p>Upload or replace the After chart and control public website visibility.</p>
+
+                @if($tradeIdea->hasAfterChartImage())
+                    <a
+                        class="action-link"
+                        href="{{ route('admin.trade_ideas.after_chart_image', ['tradeIdea'=>$tradeIdea]) }}"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                    >
+                        View Current After Image ↗
+                    </a>
+                @endif
+
+                <form
+                    method="POST"
+                    enctype="multipart/form-data"
+                    action="{{ route('admin.trade_ideas.public_result', ['tradeIdea'=>$tradeIdea]) }}"
+                    style="margin-top:12px"
+                >
+                    @csrf
+                    @method('PATCH')
+
+                    <input type="hidden" name="show_on_website" value="0">
+
+                    <label style="display:block;margin-bottom:6px;font-weight:700">
+                        After chart image
+                    </label>
+                    <input
+                        type="file"
+                        name="after_chart_image"
+                        accept="image/jpeg,image/png,image/webp"
+                    >
+                    @error('after_chart_image')<small>{{ $message }}</small>@enderror
+
+                    <label style="display:flex;gap:9px;align-items:flex-start;margin:14px 0">
+                        <input
+                            type="checkbox"
+                            name="show_on_website"
+                            value="1"
+                            style="width:auto;margin-top:3px"
+                            @checked($tradeIdea->show_on_website)
+                        >
+                        <span>
+                            <strong>Show completed result on public website</strong><br>
+                            <small>Requires Before + After images and WIN / LOSS / BREAKEVEN.</small>
+                        </span>
+                    </label>
+                    @error('show_on_website')<small>{{ $message }}</small>@enderror
+
+                    <button class="publish" type="submit">Save Website Result</button>
+                </form>
+            </div>
+        @endif
+
+        @if(
             $tradeIdea->isPublished()
             && ($permissions['close'] ?? false)
         )

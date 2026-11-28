@@ -69,6 +69,13 @@ Route::prefix('admin')
                     ->name('chart_image');
 
                 Route::get(
+                    '/{tradeIdea}/after-chart-image',
+                    [TradeIdeaController::class, 'afterChartImage']
+                )
+                    ->whereNumber('tradeIdea')
+                    ->name('after_chart_image');
+
+                Route::get(
                     '/{tradeIdea}/share-card.svg',
                     [TradeIdeaController::class, 'shareCard']
                 )
@@ -127,6 +134,10 @@ Route::prefix('admin')
                 Route::patch('/{tradeIdea}/close', [TradeIdeaController::class, 'close'])
                     ->whereNumber('tradeIdea')
                     ->name('close');
+
+                Route::patch('/{tradeIdea}/public-result', [TradeIdeaController::class, 'publicResult'])
+                    ->whereNumber('tradeIdea')
+                    ->name('public_result');
 
                 Route::delete('/{tradeIdea}', [TradeIdeaController::class, 'destroy'])
                     ->whereNumber('tradeIdea')
