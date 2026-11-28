@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\Settings\SettingController;
+use App\Http\Controllers\Admin\Settings\BackupController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('admin/settings')
@@ -55,4 +56,12 @@ Route::prefix('admin/settings')
         )
             ->middleware('throttle:60,1')
             ->name('video');
+
+        Route::get('/backups', [BackupController::class, 'index'])
+            ->middleware('throttle:60,1')
+            ->name('backups');
+
+        Route::post('/backups', [BackupController::class, 'store'])
+            ->middleware('throttle:2,10')
+            ->name('backups.store');
     });

@@ -35,4 +35,11 @@
     >
         Video
     </a>
+
+    <a
+        class="{{ request()->routeIs('admin.settings.backups*') ? 'primary-btn' : 'secondary-btn' }}"
+        href="{{ route('admin.settings.backups') }}"
+    >
+        Backups
+    </a>
 </div>
