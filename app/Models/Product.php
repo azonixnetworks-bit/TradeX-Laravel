@@ -21,6 +21,7 @@ class Product extends Model
         'billing_type',
         'currency',
         'amount_minor',
+        'referral_discount_percent',
         'is_active',
         'created_by_admin_id',
         'updated_by_admin_id',
@@ -30,6 +31,7 @@ class Product extends Model
     {
         return [
             'amount_minor' => 'integer',
+            'referral_discount_percent' => 'integer',
             'is_active' => 'boolean',
         ];
     }

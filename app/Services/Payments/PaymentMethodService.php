@@ -118,17 +118,27 @@ class PaymentMethodService
                 );
         }
         $referralCode = strtoupper(trim((string) $referralCode));
-        $discountApplied = $referralCode !== ''
+        $referralValid = $referralCode !== ''
             && $this->referrals->findEligible($referralCode) !== null;
-        if ($referralCode !== '' && ! $discountApplied) {
+        if ($referralCode !== '' && ! $referralValid) {
             throw new AuthApiException(422, 'INVALID_REFERRAL_CODE', 'The referral code is invalid or unavailable.');
         }
+        $discountPercent = $referralValid
+            ? max(0, min(99, (int) $product->referral_discount_percent))
+            : 0;
+        $discountApplied = $discountPercent > 0;
+        $discountedProductMinor = $discountApplied
+            ? (int) round((int) $product->amount_minor * (100 - $discountPercent) / 100)
+            : (int) $product->amount_minor;
         if ($discountApplied) {
-            $methods = array_map(function (array $method): array {
+            $methods = array_map(function (array $method) use ($discountPercent): array {
                 $amount = (array) ($method['amount'] ?? []);
                 $minor = (int) ($amount['amount_minor'] ?? 0);
                 $currency = (string) ($amount['currency'] ?? 'LKR');
-                $method['amount'] = $this->money->present((int) round($minor * 0.70), $currency);
+                $method['amount'] = $this->money->present(
+                    (int) round($minor * (100 - $discountPercent) / 100),
+                    $currency
+                );
                 return $method;
             }, $methods);
         }
@@ -157,26 +167,21 @@ class PaymentMethodService
                                 ->currency
                         ),
                 'checkout_price' => $discountApplied
-                    ? $this->money->present((int) round((int) $product->amount_minor * 0.70), (string) $product->currency)
+                    ? $this->money->present($discountedProductMinor, (string) $product->currency)
                     : $this->money->present((int) $product->amount_minor, (string) $product->currency),
                 'discount_amount' => $this->money->present(
                     $discountApplied
-                        ? (int) $product->amount_minor - (int) round((int) $product->amount_minor * 0.70)
-                        : 0,
-                    (string) $product->currency
-                ),
-                'discount_amount' => $this->money->present(
-                    $discountApplied
-                        ? (int) $product->amount_minor - (int) round((int) $product->amount_minor * 0.70)
+                        ? (int) $product->amount_minor - $discountedProductMinor
                         : 0,
                     (string) $product->currency
                 ),
             ],
 
             'referral' => [
-                'code' => $discountApplied ? $referralCode : null,
-                'valid' => $discountApplied,
-                'discount_percent' => $discountApplied ? 30 : 0,
+                'code' => $referralValid ? $referralCode : null,
+                'valid' => $referralValid,
+                'discount_enabled' => $discountApplied,
+                'discount_percent' => $discountPercent,
             ],
 
             'purchase_allowed' =>

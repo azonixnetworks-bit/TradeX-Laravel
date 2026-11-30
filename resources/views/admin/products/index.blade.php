@@ -67,6 +67,9 @@
                         <td style="padding:10px;">
                             {{ $product->currency }}
                             {{ number_format($product->amount_minor / 100, 2) }}
+                            <div style="opacity:.75;margin-top:4px;">
+                                Referral discount: {{ $product->referral_discount_percent }}%
+                            </div>
                         </td>
                         <td style="padding:10px;">
                             {{ $product->is_active ? 'ACTIVE' : 'INACTIVE' }}

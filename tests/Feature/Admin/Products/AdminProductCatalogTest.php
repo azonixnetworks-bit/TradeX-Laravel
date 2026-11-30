@@ -64,6 +64,7 @@ class AdminProductCatalogTest extends TestCase
                 'name' => 'TradeX Education Premium Lifetime',
                 'description' => 'Updated catalog description.',
                 'amount_minor' => 7950,
+                'referral_discount_percent' => 25,
                 'is_active' => '1',
                 'code' => 'MUST_NOT_CHANGE',
                 'billing_type' => 'MONTHLY',
@@ -76,6 +77,7 @@ class AdminProductCatalogTest extends TestCase
         $this->assertSame('TradeX Education Premium Lifetime', $product->name);
         $this->assertSame('Updated catalog description.', $product->description);
         $this->assertSame(7950, $product->amount_minor);
+        $this->assertSame(25, $product->referral_discount_percent);
         $this->assertTrue($product->is_active);
         $this->assertSame($originalCode, $product->code);
         $this->assertSame($originalBilling, $product->billing_type);
@@ -93,6 +95,7 @@ class AdminProductCatalogTest extends TestCase
         $this->assertSame('PRODUCTS', $audit->module);
         $this->assertSame($admin->id, $audit->actor_id);
         $this->assertSame(7950, $audit->new_values['amount_minor']);
+        $this->assertSame(25, $audit->new_values['referral_discount_percent']);
         $this->assertSame($originalCode, $audit->new_values['product_code']);
         $this->assertSame($originalBilling, $audit->new_values['billing_type']);
         $this->assertSame($originalCurrency, $audit->new_values['currency']);
@@ -156,6 +159,40 @@ class AdminProductCatalogTest extends TestCase
             ->assertSessionHasErrors('amount_minor');
 
         $this->assertSame(7900, $product->fresh()->amount_minor);
+    }
+
+    public function test_referral_discount_can_be_disabled_and_is_bounded(): void
+    {
+        $admin = $this->adminWithPermissions([
+            'products.view',
+            'products.manage',
+        ]);
+        $product = $this->educationProduct();
+
+        $this->actingAs($admin, 'admin')
+            ->patch(route('admin.products.update', $product), [
+                'name' => $product->name,
+                'description' => $product->description,
+                'amount_minor' => $product->amount_minor,
+                'referral_discount_percent' => 0,
+                'is_active' => '1',
+            ])
+            ->assertRedirect(route('admin.products.index'));
+
+        $this->assertSame(0, $product->fresh()->referral_discount_percent);
+
+        $this->actingAs($admin, 'admin')
+            ->from(route('admin.products.edit', $product))
+            ->patch(route('admin.products.update', $product), [
+                'name' => $product->name,
+                'description' => $product->description,
+                'amount_minor' => $product->amount_minor,
+                'referral_discount_percent' => 100,
+                'is_active' => '1',
+            ])
+            ->assertSessionHasErrors('referral_discount_percent');
+
+        $this->assertSame(0, $product->fresh()->referral_discount_percent);
     }
 
     private function educationProduct(): Product

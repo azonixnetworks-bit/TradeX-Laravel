@@ -43,6 +43,8 @@ class AdminProductService
                     ),
                     'amount_minor' =>
                         (int) $data['amount_minor'],
+                    'referral_discount_percent' =>
+                        (int) ($data['referral_discount_percent'] ?? 30),
                     'is_active' =>
                         (bool) $data['is_active'],
                     'created_by_admin_id' =>
@@ -76,6 +78,8 @@ class AdminProductService
                             $product->currency,
                         'amount_minor' =>
                             (int) $product->amount_minor,
+                        'referral_discount_percent' =>
+                            (int) $product->referral_discount_percent,
                         'is_active' =>
                             (bool) $product->is_active,
                     ],
@@ -119,6 +123,9 @@ class AdminProductService
                     'amount_minor' =>
                         (int) $locked
                             ->amount_minor,
+                    'referral_discount_percent' =>
+                        (int) $locked
+                            ->referral_discount_percent,
                     'is_active' =>
                         (bool) $locked
                             ->is_active,
@@ -147,6 +154,9 @@ class AdminProductService
                         (int) $data[
                             'amount_minor'
                         ],
+                    'referral_discount_percent' =>
+                        (int) ($data['referral_discount_percent']
+                            ?? $locked->referral_discount_percent),
                     'is_active' =>
                         (bool) $data[
                             'is_active'
@@ -163,6 +173,9 @@ class AdminProductService
                     'amount_minor' =>
                         (int) $locked
                             ->amount_minor,
+                    'referral_discount_percent' =>
+                        (int) $locked
+                            ->referral_discount_percent,
                     'is_active' =>
                         (bool) $locked
                             ->is_active,

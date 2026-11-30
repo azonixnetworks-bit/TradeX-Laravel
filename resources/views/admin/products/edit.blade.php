@@ -84,6 +84,21 @@
             </label>
 
             <label>
+                <span>Referral Discount %</span>
+                <input
+                    type="number"
+                    name="referral_discount_percent"
+                    min="0"
+                    max="99"
+                    step="1"
+                    value="{{ old('referral_discount_percent', $product->referral_discount_percent) }}"
+                    required
+                    style="width:100%;"
+                >
+                <small>Set 0 to disable referral discounts for this product.</small>
+            </label>
+
+            <label>
                 <span>New Purchase Status</span>
                 <select name="is_active" required style="width:100%;">
                     <option

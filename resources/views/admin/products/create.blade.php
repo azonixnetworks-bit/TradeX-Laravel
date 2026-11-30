@@ -161,6 +161,24 @@
             </div>
 
             <div class="form-group">
+                <label for="product-referral-discount">Referral Discount %</label>
+                <input
+                    id="product-referral-discount"
+                    type="number"
+                    name="referral_discount_percent"
+                    min="0"
+                    max="99"
+                    step="1"
+                    value="{{ old('referral_discount_percent', 30) }}"
+                    required
+                    inputmode="numeric"
+                >
+                <small class="form-help">
+                    Applied only after server-side referral validation. Set 0 to disable referral discounts.
+                </small>
+            </div>
+
+            <div class="form-group">
                 <label for="product-status">New Purchase Status</label>
                 <select
                     id="product-status"

@@ -3,6 +3,7 @@
 namespace Tests\Feature\Api\Payments;
 
 use App\Models\IntegrationProviderState;
+use App\Models\Product;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\CreatesTradeXMobileSession;
 use Tests\TestCase;
@@ -122,6 +123,50 @@ class PaymentMethodsApiTest extends TestCase
             ],
             $codes
         );
+    }
+
+    public function test_admin_configured_referral_percentage_is_authoritative_and_zero_disables_it(): void
+    {
+        $this->configurePayPal();
+        config()->set('tradex.performance.payment_methods_cache_seconds', 0);
+
+        $product = Product::query()
+            ->where('code', Product::CODE_EDUCATION_PREMIUM)
+            ->firstOrFail();
+        $product->forceFill([
+            'amount_minor' => 50000,
+            'referral_discount_percent' => 25,
+        ])->save();
+
+        $referrer = $this->createApiUser([
+            'account_type' => 'PREMIUM',
+            'referral_code' => 'DYNAMIC25',
+        ]);
+        $buyer = $this->createApiUser(['country_code' => 'LK']);
+        $token = $this->issueBoundToken($buyer);
+
+        $this->withToken($token)
+            ->getJson('/api/v1/payments/methods?referral_code='.$referrer->referral_code)
+            ->assertOk()
+            ->assertJsonPath('data.referral.valid', true)
+            ->assertJsonPath('data.referral.discount_enabled', true)
+            ->assertJsonPath('data.referral.discount_percent', 25)
+            ->assertJsonPath('data.product.base_price.amount_minor', 50000)
+            ->assertJsonPath('data.product.discount_amount.amount_minor', 12500)
+            ->assertJsonPath('data.product.checkout_price.amount_minor', 37500)
+            ->assertJsonPath('data.methods.0.amount.amount_minor', 37500);
+
+        $product->forceFill(['referral_discount_percent' => 0])->save();
+
+        $this->withToken($token)
+            ->getJson('/api/v1/payments/methods?referral_code='.$referrer->referral_code)
+            ->assertOk()
+            ->assertJsonPath('data.referral.valid', true)
+            ->assertJsonPath('data.referral.discount_enabled', false)
+            ->assertJsonPath('data.referral.discount_percent', 0)
+            ->assertJsonPath('data.product.discount_amount.amount_minor', 0)
+            ->assertJsonPath('data.product.checkout_price.amount_minor', 50000)
+            ->assertJsonPath('data.methods.0.amount.amount_minor', 50000);
     }
 
     private function configurePayPal(): void

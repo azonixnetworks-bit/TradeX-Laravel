@@ -39,6 +39,12 @@ class UpdateProductRequest extends FormRequest
                 'min:1',
                 'max:999999999',
             ],
+            'referral_discount_percent' => [
+                'sometimes',
+                'integer',
+                'min:0',
+                'max:99',
+            ],
             'is_active' => [
                 'required',
                 'boolean',
