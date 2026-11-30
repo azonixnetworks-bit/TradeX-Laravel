@@ -5,12 +5,18 @@ namespace App\Services\Auth\PasswordRecovery;
 use App\Exceptions\AuthApiException;
 use App\Models\PasswordRecoverySession;
 use App\Support\Security\BrandedEmailOtp;
+use App\Services\Messaging\TextLkSmsGateway;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
 
 class PasswordRecoveryDeliveryService
 {
+    public function __construct(
+        private readonly TextLkSmsGateway $textLkSms
+    ) {
+    }
+
     public function sendEmailOtp(string $email, string $code): void
     {
         $driver = strtolower(
@@ -65,6 +71,15 @@ class PasswordRecoveryDeliveryService
 
         if ($driver === 'null') {
             $this->assertNullDriverAllowed();
+            return;
+        }
+
+        if ($driver === 'textlk') {
+            $this->textLkSms->send(
+                $whatsappNumber,
+                "Your TradeX password recovery code is {$code}. Do not share this code."
+            );
+
             return;
         }
 

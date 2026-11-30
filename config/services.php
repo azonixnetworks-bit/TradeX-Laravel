@@ -35,4 +35,12 @@ return [
         ],
     ],
 
+    'textlk' => [
+        'endpoint' => env('TEXTLK_API_ENDPOINT', 'https://app.text.lk/api/v3'),
+        'token' => env('TEXTLK_API_TOKEN'),
+        'sender_id' => env('TEXTLK_SENDER_ID'),
+        'timeout' => (int) env('TEXTLK_TIMEOUT_SECONDS', 10),
+        'connect_timeout' => (int) env('TEXTLK_CONNECT_TIMEOUT_SECONDS', 5),
+    ],
+
 ];

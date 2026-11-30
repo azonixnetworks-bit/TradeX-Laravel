@@ -4,6 +4,7 @@ namespace App\Services\Auth\Registration;
 
 use App\Exceptions\AuthApiException;
 use App\Support\Security\BrandedEmailOtp;
+use App\Services\Messaging\TextLkSmsGateway;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -13,7 +14,8 @@ class RegistrationOtpDeliveryService
 {
     public function __construct(
         private readonly WhatsAppMetaConfigurationSafety
-            $metaConfiguration
+            $metaConfiguration,
+        private readonly TextLkSmsGateway $textLkSms
     ) {
     }
 
@@ -160,6 +162,15 @@ class RegistrationOtpDeliveryService
             }
 
             $this->sendWhatsAppFallbackEmail($fallbackEmail, $code);
+
+            return;
+        }
+
+        if ($driver === 'textlk') {
+            $this->textLkSms->send(
+                $whatsappNumber,
+                "Your TradeX mobile verification code is {$code}. Do not share this code."
+            );
 
             return;
         }
