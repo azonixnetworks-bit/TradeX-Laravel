@@ -23,7 +23,8 @@ class StripeCheckoutService
     {
         $method = $this->methods->assertAvailable(
             $user,
-            PaymentOrder::PROVIDER_STRIPE
+            PaymentOrder::PROVIDER_STRIPE,
+            $request->input('referral_code')
         );
 
         /*

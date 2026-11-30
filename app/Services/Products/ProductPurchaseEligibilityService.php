@@ -44,12 +44,14 @@ class ProductPurchaseEligibilityService
 
     public function assertPayPal(
         User $user,
-        Product $product
+        Product $product,
+        ?string $referralCode = null
     ): array {
         if ($product->isEducationPremium()) {
             return $this->methods->assertAvailable(
                 $user,
-                PaymentOrder::PROVIDER_PAYPAL
+                PaymentOrder::PROVIDER_PAYPAL,
+                $referralCode
             );
         }
 

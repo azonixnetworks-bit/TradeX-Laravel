@@ -37,7 +37,8 @@ class PayPalOrderService
         $method = $this->productEligibility
             ->assertPayPal(
                 $user,
-                $product
+                $product,
+                $request->input('referral_code')
             );
 
         $hash = $this->orders

@@ -31,6 +31,7 @@ class PaymentMethodIndexController extends Controller
             )
         );
 
+        $referralCode = strtoupper(trim((string) $request->query('referral_code', '')));
         $cacheKey = implode(':', [
             'tradex',
             'api',
@@ -40,15 +41,16 @@ class PaymentMethodIndexController extends Controller
             (string) ($user->updated_at?->getTimestamp() ?? 0),
             (string) $user->country_code,
             (string) $user->account_type,
+            hash('sha256', $referralCode),
         ]);
 
         $data = $ttlSeconds === 0
-            ? $service->methodsFor($user)
+            ? $service->methodsFor($user, $referralCode)
             : Cache::remember(
                 $cacheKey,
                 now()->addSeconds($ttlSeconds),
                 fn (): array =>
-                    $service->methodsFor($user)
+                    $service->methodsFor($user, $referralCode)
             );
 
         return response()->json([

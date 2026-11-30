@@ -15,6 +15,7 @@ class CreateOnlineGatewayOrderRequest extends FormRequest
     {
         $this->merge([
             'idempotency_key' => $this->header('Idempotency-Key'),
+            'referral_code' => strtoupper(trim((string) $this->input('referral_code'))),
         ]);
     }
 
@@ -28,6 +29,7 @@ class CreateOnlineGatewayOrderRequest extends FormRequest
                 'max:128',
                 'regex:/^[A-Za-z0-9._:-]+$/',
             ],
+            'referral_code' => ['nullable', 'string', 'max:30', 'regex:/^[A-Z0-9_-]+$/'],
         ];
     }
 }

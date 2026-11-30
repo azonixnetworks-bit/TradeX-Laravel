@@ -8,6 +8,7 @@ use App\Models\PaymentReceivingAccount;
 use App\Models\Product;
 use App\Models\User;
 use App\Services\Products\ProductCatalogService;
+use App\Services\Auth\Registration\RegistrationReferralValidator;
 
 class PaymentMethodService
 {
@@ -16,12 +17,14 @@ class PaymentMethodService
         private readonly PaymentProviderRuntimeGate
             $runtimeGate,
         private readonly ProductCatalogService
-            $products
+            $products,
+        private readonly RegistrationReferralValidator $referrals
     ) {
     }
 
     public function methodsFor(
-        User $user
+        User $user,
+        ?string $referralCode = null
     ): array {
         $country = strtoupper(
             (string) $user->country_code
@@ -114,6 +117,22 @@ class PaymentMethodService
                     $product
                 );
         }
+        $referralCode = strtoupper(trim((string) $referralCode));
+        $discountApplied = $referralCode !== ''
+            && $this->referrals->findEligible($referralCode) !== null;
+        if ($referralCode !== '' && ! $discountApplied) {
+            throw new AuthApiException(422, 'INVALID_REFERRAL_CODE', 'The referral code is invalid or unavailable.');
+        }
+        if ($discountApplied) {
+            $methods = array_map(function (array $method): array {
+                $amount = (array) ($method['amount'] ?? []);
+                $minor = (int) ($amount['amount_minor'] ?? 0);
+                $currency = (string) ($amount['currency'] ?? 'LKR');
+                $method['amount'] = $this->money->present((int) round($minor * 0.70), $currency);
+                return $method;
+            }, $methods);
+        }
+
         return [
             'country_code' => $country,
             'product' => [
@@ -137,6 +156,15 @@ class PaymentMethodService
                             (string) $product
                                 ->currency
                         ),
+                'checkout_price' => $discountApplied
+                    ? $this->money->present((int) round((int) $product->amount_minor * 0.70), (string) $product->currency)
+                    : $this->money->present((int) $product->amount_minor, (string) $product->currency),
+            ],
+
+            'referral' => [
+                'code' => $discountApplied ? $referralCode : null,
+                'valid' => $discountApplied,
+                'discount_percent' => $discountApplied ? 30 : 0,
             ],
 
             'purchase_allowed' =>
@@ -151,7 +179,8 @@ class PaymentMethodService
 
     public function assertAvailable(
         User $user,
-        string $provider
+        string $provider,
+        ?string $referralCode = null
     ): array {
         if ($user->canAccessPremium()) {
             throw new AuthApiException(
@@ -162,7 +191,7 @@ class PaymentMethodService
         }
 
         $catalog =
-            $this->methodsFor($user);
+            $this->methodsFor($user, $referralCode);
 
         if (
             ! (bool) data_get(

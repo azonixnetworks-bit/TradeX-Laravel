@@ -27,6 +27,7 @@ class PreparedManualPaymentService
         private readonly PaymentMoney $money,
         private readonly ScaledDecimal $decimal,
         private readonly ProductCatalogService $products
+        , private readonly PaymentMethodService $methods
     ) {
     }
 
@@ -67,6 +68,9 @@ class PreparedManualPaymentService
                     ? PaymentOrder::PROVIDER_USDT_TRC20
                     : PaymentOrder::PROVIDER_CRYPTO_MANUAL
             );
+        $quotedMethod = $this->methods->assertAvailable($user, $provider, $data['referral_code'] ?? null);
+        $quotedMinor = (int) data_get($quotedMethod, 'amount.amount_minor', 0);
+        $quotedCurrency = strtoupper((string) data_get($quotedMethod, 'amount.currency', $account->currency));
 
         $idempotencyHash = $this->orders->idempotencyHash(
             (string) $data['idempotency_key']
@@ -131,13 +135,8 @@ class PreparedManualPaymentService
                         'country_code' =>
                             strtoupper((string) $user->country_code),
                         'currency' =>
-                            $provider === PaymentOrder::PROVIDER_CRYPTO_MANUAL
-                                ? strtoupper((string) $product->currency)
-                                : strtoupper((string) $account->currency),
-                        'amount_minor' =>
-                            $provider === PaymentOrder::PROVIDER_CRYPTO_MANUAL
-                                ? (int) $product->amount_minor
-                                : (int) $account->tender_amount_minor,
+                            $quotedCurrency,
+                        'amount_minor' => $quotedMinor,
                         'status' =>
                             PaymentOrder::STATUS_AWAITING_USER_ACTION,
                         'client_idempotency_key_hash' =>

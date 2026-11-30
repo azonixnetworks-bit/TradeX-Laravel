@@ -23,6 +23,7 @@ class CreatePayPalOrderRequest extends FormRequest
             )
                 ? trim((string) $this->input('product_uuid'))
                 : null,
+            'referral_code' => strtoupper(trim((string) $this->input('referral_code'))),
         ]);
     }
 
@@ -41,6 +42,7 @@ class CreatePayPalOrderRequest extends FormRequest
                 'uuid',
                 'exists:products,uuid',
             ],
+            'referral_code' => ['nullable', 'string', 'max:30', 'regex:/^[A-Z0-9_-]+$/'],
         ];
     }
 }
