@@ -2,10 +2,12 @@
 
 use App\Http\Controllers\Api\Auth\BootstrapRegistrationRecoveryCodesController;
 use App\Http\Controllers\Api\Auth\ConfirmRegistrationTotpController;
+use App\Http\Controllers\Api\Auth\EmailAuthController;
 use App\Http\Controllers\Api\Auth\LoginController;
 use App\Http\Controllers\Api\Auth\LogoutAllController;
 use App\Http\Controllers\Api\Auth\LogoutController;
 use App\Http\Controllers\Api\Auth\MeController;
+use App\Http\Controllers\Api\Auth\PhoneAuthController;
 use App\Http\Controllers\Api\Auth\RefreshController;
 use App\Http\Controllers\Api\Auth\RegistrationStatusController;
 use App\Http\Controllers\Api\Auth\ResendRegistrationEmailOtpController;
@@ -59,6 +61,17 @@ Route::prefix('v1')
         Route::prefix('auth')
             ->name('auth.')
             ->group(function (): void {
+                Route::prefix('phone')->name('phone.')->group(function (): void {
+                    Route::post('/start', [PhoneAuthController::class, 'start'])->middleware('throttle:api-register-start')->name('start');
+                    Route::post('/verify', [PhoneAuthController::class, 'verify'])->middleware('throttle:api-register-verify')->name('verify');
+                    Route::post('/complete', [PhoneAuthController::class, 'complete'])->middleware('throttle:api-register-verify')->name('complete');
+                });
+                Route::prefix('email')->name('email.')->group(function (): void {
+                    Route::post('/start', [EmailAuthController::class, 'start'])->middleware('throttle:api-register-start')->name('start');
+                    Route::post('/verify', [EmailAuthController::class, 'verify'])->middleware('throttle:api-register-verify')->name('verify');
+                    Route::post('/complete', [EmailAuthController::class, 'complete'])->middleware('throttle:api-register-verify')->name('complete');
+                });
+
                 Route::post(
                     '/login',
                     LoginController::class
