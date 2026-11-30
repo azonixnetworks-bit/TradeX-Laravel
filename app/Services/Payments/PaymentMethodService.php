@@ -159,6 +159,18 @@ class PaymentMethodService
                 'checkout_price' => $discountApplied
                     ? $this->money->present((int) round((int) $product->amount_minor * 0.70), (string) $product->currency)
                     : $this->money->present((int) $product->amount_minor, (string) $product->currency),
+                'discount_amount' => $this->money->present(
+                    $discountApplied
+                        ? (int) $product->amount_minor - (int) round((int) $product->amount_minor * 0.70)
+                        : 0,
+                    (string) $product->currency
+                ),
+                'discount_amount' => $this->money->present(
+                    $discountApplied
+                        ? (int) $product->amount_minor - (int) round((int) $product->amount_minor * 0.70)
+                        : 0,
+                    (string) $product->currency
+                ),
             ],
 
             'referral' => [
