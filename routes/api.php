@@ -44,6 +44,8 @@ use App\Http\Controllers\Api\Profile\ProfileController;
 use App\Http\Controllers\Api\Profile\RequestTelegramChangeController;
 use App\Http\Controllers\Api\Profile\RequestWhatsAppChangeController;
 use App\Http\Controllers\Api\Profile\UpdateFinancialProfileController;
+use App\Http\Controllers\Api\Profile\SetupTotpController;
+use App\Http\Controllers\Api\Profile\ConfirmTotpController;
 use App\Http\Controllers\Api\Profile\UpdateProfilePreferencesController;
 use App\Http\Controllers\Api\TradeIdeas\TradeIdeaChartController;
 use App\Http\Controllers\Api\TradeIdeas\TradeIdeaIndexController;
@@ -273,6 +275,14 @@ Route::prefix('v1')
                         ->name(
                             'financial.update'
                         );
+
+                    Route::post('/totp/setup', SetupTotpController::class)
+                        ->middleware('throttle:api-profile-sensitive')
+                        ->name('totp.setup');
+
+                    Route::post('/totp/confirm', ConfirmTotpController::class)
+                        ->middleware('throttle:api-profile-sensitive')
+                        ->name('totp.confirm');
 
                     Route::post(
                         '/whatsapp/change/request',

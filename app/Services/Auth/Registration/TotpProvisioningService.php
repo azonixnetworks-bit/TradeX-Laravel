@@ -5,6 +5,7 @@ namespace App\Services\Auth\Registration;
 use App\Exceptions\AuthApiException;
 use App\Models\CustomerOnboardingInvitation;
 use App\Models\UserRegistrationSession;
+use App\Models\User;
 
 class TotpProvisioningService
 {
@@ -139,6 +140,41 @@ class TotpProvisioningService
 
             'next_action' =>
                 'CONFIRM_TOTP',
+        ];
+    }
+
+    public function setupForUser(User $user): array
+    {
+        if ($user->hasConfirmedTotp()) {
+            throw new AuthApiException(409, 'TOTP_ALREADY_CONFIGURED', 'Authenticator security is already configured.');
+        }
+
+        if (blank($user->totp_secret)) {
+            $user->forceFill(['totp_secret' => $this->generateSecret(), 'totp_last_used_step' => null])->save();
+            $user->refresh();
+        }
+
+        return $this->payload((string) $user->totp_secret, (string) ($user->email ?: $user->whatsapp_number ?: 'TradeX account'));
+    }
+
+    public function payload(string $secret, string $accountName): array
+    {
+        $issuer = (string) config('tradex_registration.totp_issuer', 'TradeX OS');
+        $digits = (int) config('tradex_auth.totp.digits', 6);
+        $period = (int) config('tradex_auth.totp.period_seconds', 30);
+        $label = rawurlencode($issuer.':'.$accountName);
+        $uri = 'otpauth://totp/'.$label.'?secret='.rawurlencode($secret).'&issuer='.rawurlencode($issuer).'&algorithm=SHA1&digits='.$digits.'&period='.$period;
+
+        return [
+            'secret' => $secret,
+            'otpauth_uri' => $uri,
+            'qr_code_data_uri' => $this->qrCodes->dataUri($uri),
+            'qr_code_mime_type' => 'image/svg+xml',
+            'issuer' => $issuer,
+            'account_name' => $accountName,
+            'digits' => $digits,
+            'period_seconds' => $period,
+            'next_action' => 'CONFIRM_TOTP',
         ];
     }
 
