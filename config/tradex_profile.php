@@ -1,6 +1,11 @@
 <?php
 
 return [
+    'completion_email_driver' => env(
+        'TRADEX_PROFILE_COMPLETION_EMAIL_DRIVER',
+        'mail'
+    ),
+
     'contact_change' => [
         'expires_minutes' => (int) env(
             'TRADEX_PROFILE_CHANGE_EXPIRES_MINUTES',
@@ -41,6 +46,10 @@ return [
 
         'fixed_mobile_otp' => env(
             'TRADEX_PROFILE_TEST_FIXED_MOBILE_OTP'
+        ),
+
+        'fixed_setup_otp' => env(
+            'TRADEX_PROFILE_TEST_FIXED_SETUP_OTP'
         ),
     ],
 ];

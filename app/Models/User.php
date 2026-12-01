@@ -22,6 +22,7 @@ class User extends Authenticatable
         'uuid',
 
         'name',
+        'name_confirmed_at',
 
         'email',
         'email_verified_at',
@@ -35,6 +36,7 @@ class User extends Authenticatable
         'referred_by_user_id',
 
         'country_code',
+        'country_changed_at',
         'language_code',
 
         'account_type',
@@ -64,6 +66,8 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'name_confirmed_at' => 'datetime',
+            'country_changed_at' => 'datetime',
 
             'whatsapp_verified_at' => 'datetime',
 

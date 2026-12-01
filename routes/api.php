@@ -42,6 +42,7 @@ use App\Http\Controllers\Api\Profile\ConfirmTelegramChangeController;
 use App\Http\Controllers\Api\Profile\ConfirmTotpController;
 use App\Http\Controllers\Api\Profile\ConfirmWhatsAppChangeController;
 use App\Http\Controllers\Api\Profile\ConfirmWhatsAppMobileOtpController;
+use App\Http\Controllers\Api\Profile\ProfileCompletionController;
 use App\Http\Controllers\Api\Profile\ProfileController;
 use App\Http\Controllers\Api\Profile\RequestTelegramChangeController;
 use App\Http\Controllers\Api\Profile\RequestWhatsAppChangeController;
@@ -284,6 +285,16 @@ Route::prefix('v1')
                     Route::post('/totp/confirm', ConfirmTotpController::class)
                         ->middleware('throttle:api-profile-sensitive')
                         ->name('totp.confirm');
+
+                    Route::prefix('completion')->name('completion.')->group(function (): void {
+                        Route::get('/', [ProfileCompletionController::class, 'show'])->name('show');
+                        Route::patch('/', [ProfileCompletionController::class, 'update'])->middleware('throttle:api-profile-write')->name('update');
+                        Route::post('/email/request', [ProfileCompletionController::class, 'requestEmail'])->middleware('throttle:api-profile-contact')->name('email.request');
+                        Route::post('/email/confirm', [ProfileCompletionController::class, 'confirmEmail'])->middleware('throttle:api-profile-contact')->name('email.confirm');
+                        Route::post('/password/request', [ProfileCompletionController::class, 'requestPasswordOtp'])->middleware('throttle:api-profile-contact')->name('password.request');
+                        Route::post('/password/update', [ProfileCompletionController::class, 'updatePassword'])->middleware('throttle:api-profile-sensitive')->name('password.update');
+                        Route::post('/email-recovery', [ProfileCompletionController::class, 'recovery'])->middleware('throttle:api-profile-sensitive')->name('email-recovery');
+                    });
 
                     Route::post(
                         '/whatsapp/change/request',

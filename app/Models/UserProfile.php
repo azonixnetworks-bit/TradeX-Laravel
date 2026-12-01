@@ -13,6 +13,8 @@ class UserProfile extends Model
     protected $fillable = [
         'user_id',
         'telegram_username',
+        'date_of_birth',
+        'address',
         'profile_photo_path',
         'profile_photo_mime_type',
         'profile_photo_size_bytes',
@@ -43,6 +45,8 @@ class UserProfile extends Model
     {
         return [
             'telegram_username' => 'encrypted',
+            'date_of_birth' => 'date',
+            'address' => 'encrypted',
             'profile_photo_size_bytes' => 'integer',
             'profile_photo_version' => 'integer',
             'profile_photo_updated_at' => 'datetime',
