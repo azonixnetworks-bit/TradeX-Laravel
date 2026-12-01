@@ -11,6 +11,7 @@ class UserProfileChangeChallenge extends Model
     use HasFactory;
 
     public const PURPOSE_WHATSAPP = 'WHATSAPP_CHANGE';
+
     public const PURPOSE_TELEGRAM = 'TELEGRAM_CHANGE';
 
     protected $fillable = [
@@ -20,8 +21,11 @@ class UserProfileChangeChallenge extends Model
         'challenge_token_hash',
         'new_value',
         'otp_hmac',
+        'mobile_otp_hmac',
         'attempts',
+        'mobile_attempts',
         'expires_at',
+        'email_verified_at',
         'consumed_at',
         'invalidated_at',
         'request_ip',
@@ -32,6 +36,7 @@ class UserProfileChangeChallenge extends Model
         'challenge_token_hash',
         'new_value',
         'otp_hmac',
+        'mobile_otp_hmac',
     ];
 
     protected function casts(): array
@@ -39,7 +44,9 @@ class UserProfileChangeChallenge extends Model
         return [
             'new_value' => 'encrypted',
             'attempts' => 'integer',
+            'mobile_attempts' => 'integer',
             'expires_at' => 'datetime',
+            'email_verified_at' => 'datetime',
             'consumed_at' => 'datetime',
             'invalidated_at' => 'datetime',
         ];

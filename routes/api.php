@@ -15,9 +15,9 @@ use App\Http\Controllers\Api\Auth\ResendRegistrationWhatsAppOtpController;
 use App\Http\Controllers\Api\Auth\RevokeCurrentDeviceController;
 use App\Http\Controllers\Api\Auth\SetupRegistrationTotpController;
 use App\Http\Controllers\Api\Auth\StartRegistrationController;
+use App\Http\Controllers\Api\Auth\ValidateRegistrationReferralController;
 use App\Http\Controllers\Api\Auth\VerifyRegistrationEmailController;
 use App\Http\Controllers\Api\Auth\VerifyRegistrationWhatsAppController;
-use App\Http\Controllers\Api\Auth\ValidateRegistrationReferralController;
 use App\Http\Controllers\Api\Education\AskTradeXAiController;
 use App\Http\Controllers\Api\Education\AssignmentIndexController;
 use App\Http\Controllers\Api\Education\AssignmentMaterialController;
@@ -39,14 +39,16 @@ use App\Http\Controllers\Api\OurChannel\ChannelVideoIndexController;
 use App\Http\Controllers\Api\OurChannel\ChannelVideoReactionController;
 use App\Http\Controllers\Api\OurChannel\ChannelVideoShowController;
 use App\Http\Controllers\Api\Profile\ConfirmTelegramChangeController;
+use App\Http\Controllers\Api\Profile\ConfirmTotpController;
 use App\Http\Controllers\Api\Profile\ConfirmWhatsAppChangeController;
+use App\Http\Controllers\Api\Profile\ConfirmWhatsAppMobileOtpController;
 use App\Http\Controllers\Api\Profile\ProfileController;
 use App\Http\Controllers\Api\Profile\RequestTelegramChangeController;
 use App\Http\Controllers\Api\Profile\RequestWhatsAppChangeController;
-use App\Http\Controllers\Api\Profile\UpdateFinancialProfileController;
 use App\Http\Controllers\Api\Profile\SetupTotpController;
-use App\Http\Controllers\Api\Profile\ConfirmTotpController;
+use App\Http\Controllers\Api\Profile\UpdateFinancialProfileController;
 use App\Http\Controllers\Api\Profile\UpdateProfilePreferencesController;
+use App\Http\Controllers\Api\Replay\IssueReplayAccessTokenController;
 use App\Http\Controllers\Api\TradeIdeas\TradeIdeaChartController;
 use App\Http\Controllers\Api\TradeIdeas\TradeIdeaIndexController;
 use App\Http\Controllers\Api\TradeIdeas\TradeIdeaReactionController;
@@ -54,7 +56,6 @@ use App\Http\Controllers\Api\TradeIdeas\TradeIdeaShareActionController;
 use App\Http\Controllers\Api\TradeIdeas\TradeIdeaShowController;
 use App\Http\Controllers\Api\TradeIdeas\UserTradeIdeaShareCardController;
 use App\Http\Controllers\Api\TradeIdeas\UserTradeIdeaUuidShareCardController;
-use App\Http\Controllers\Api\Replay\IssueReplayAccessTokenController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')
@@ -305,6 +306,13 @@ Route::prefix('v1')
                         ->name(
                             'whatsapp.change.confirm'
                         );
+
+                    Route::post(
+                        '/whatsapp/change/mobile/confirm',
+                        ConfirmWhatsAppMobileOtpController::class
+                    )
+                        ->middleware('throttle:api-profile-contact')
+                        ->name('whatsapp.change.mobile.confirm');
 
                     Route::post(
                         '/telegram/change/request',

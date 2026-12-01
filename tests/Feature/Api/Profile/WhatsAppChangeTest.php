@@ -9,23 +9,25 @@ use Tests\TestCase;
 
 class WhatsAppChangeTest extends TestCase
 {
-    use RefreshDatabase;
     use CreatesTradeXMobileSession;
+    use RefreshDatabase;
 
     protected function setUp(): void
     {
         parent::setUp();
 
         config([
-            'tradex_profile.contact_change.email_driver' =>
-                'log',
+            'tradex_profile.contact_change.email_driver' => 'log',
 
-            'tradex_profile.testing.fixed_email_otp' =>
-                '65432109',
+            'tradex_profile.testing.fixed_email_otp' => '65432109',
+
+            'tradex_profile.contact_change.mobile_driver' => 'log',
+
+            'tradex_profile.testing.fixed_mobile_otp' => '123456',
         ]);
     }
 
-    public function test_whatsapp_change_requires_totp_then_email_otp(): void
+    public function test_whatsapp_change_requires_totp_email_otp_and_new_mobile_otp(): void
     {
         $user =
             $this->createApiUser();
@@ -51,11 +53,9 @@ class WhatsAppChangeTest extends TestCase
                 ->postJson(
                     '/api/v1/profile/whatsapp/change/request',
                     [
-                        'new_whatsapp_number' =>
-                            '+94781234567',
+                        'new_whatsapp_number' => '+94781234567',
 
-                        'totp_code' =>
-                            $totp,
+                        'totp_code' => $totp,
                     ]
                 )
                 ->assertOk()
@@ -64,36 +64,46 @@ class WhatsAppChangeTest extends TestCase
                     'EMAIL'
                 );
 
-        $this
+        $emailConfirmation = $this
             ->withToken(
                 $token
             )
             ->postJson(
                 '/api/v1/profile/whatsapp/change/confirm',
                 [
-                    'challenge_id' =>
-                        $requestChange->json(
-                            'data.challenge_id'
-                        ),
+                    'challenge_id' => $requestChange->json(
+                        'data.challenge_id'
+                    ),
 
-                    'challenge_token' =>
-                        $requestChange->json(
-                            'data.challenge_token'
-                        ),
+                    'challenge_token' => $requestChange->json(
+                        'data.challenge_token'
+                    ),
 
-                    'otp_code' =>
-                        'TRX-65 43 21 09',
+                    'otp_code' => 'TRX-65 43 21 09',
                 ]
             )
             ->assertOk()
             ->assertJsonPath(
-                'data.whatsapp_number',
-                '+94781234567'
+                'data.next_action',
+                'CONFIRM_NEW_MOBILE_OTP'
             )
             ->assertJsonPath(
-                'data.whatsapp_verified',
-                true
+                'data.verification_channel',
+                'MOBILE_SMS'
             );
+
+        $this->assertNotSame('+94781234567', $user->fresh()->whatsapp_number);
+
+        $this
+            ->withToken($token)
+            ->postJson('/api/v1/profile/whatsapp/change/mobile/confirm', [
+                'challenge_id' => $emailConfirmation->json('data.challenge_id'),
+                'challenge_token' => $emailConfirmation->json('data.challenge_token'),
+                'otp_code' => '123456',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.whatsapp_number', '+94781234567')
+            ->assertJsonPath('data.whatsapp_verified', true);
     }
 
     public function test_invalid_profile_change_token_is_rejected(): void
@@ -122,11 +132,9 @@ class WhatsAppChangeTest extends TestCase
                 ->postJson(
                     '/api/v1/profile/whatsapp/change/request',
                     [
-                        'new_whatsapp_number' =>
-                            '+94781234568',
+                        'new_whatsapp_number' => '+94781234568',
 
-                        'totp_code' =>
-                            $totp,
+                        'totp_code' => $totp,
                     ]
                 )
                 ->assertOk();
@@ -138,19 +146,16 @@ class WhatsAppChangeTest extends TestCase
             ->postJson(
                 '/api/v1/profile/whatsapp/change/confirm',
                 [
-                    'challenge_id' =>
-                        $requestChange->json(
-                            'data.challenge_id'
-                        ),
+                    'challenge_id' => $requestChange->json(
+                        'data.challenge_id'
+                    ),
 
-                    'challenge_token' =>
-                        str_repeat(
-                            'a',
-                            64
-                        ),
+                    'challenge_token' => str_repeat(
+                        'a',
+                        64
+                    ),
 
-                    'otp_code' =>
-                        '654321',
+                    'otp_code' => '654321',
                 ]
             )
             ->assertUnauthorized()
@@ -186,11 +191,9 @@ class WhatsAppChangeTest extends TestCase
                 ->postJson(
                     '/api/v1/profile/whatsapp/change/request',
                     [
-                        'new_whatsapp_number' =>
-                            '+94781234569',
+                        'new_whatsapp_number' => '+94781234569',
 
-                        'totp_code' =>
-                            $totp,
+                        'totp_code' => $totp,
                     ]
                 )
                 ->assertOk();
@@ -202,18 +205,15 @@ class WhatsAppChangeTest extends TestCase
             ->postJson(
                 '/api/v1/profile/whatsapp/change/confirm',
                 [
-                    'challenge_id' =>
-                        $requestChange->json(
-                            'data.challenge_id'
-                        ),
+                    'challenge_id' => $requestChange->json(
+                        'data.challenge_id'
+                    ),
 
-                    'challenge_token' =>
-                        $requestChange->json(
-                            'data.challenge_token'
-                        ),
+                    'challenge_token' => $requestChange->json(
+                        'data.challenge_token'
+                    ),
 
-                    'otp_code' =>
-                        '111111',
+                    'otp_code' => '111111',
                 ]
             )
             ->assertStatus(422)
@@ -225,15 +225,12 @@ class WhatsAppChangeTest extends TestCase
         $this->assertDatabaseHas(
             'user_profile_change_challenges',
             [
-                'uuid' =>
-                    $requestChange->json(
-                        'data.challenge_id'
-                    ),
+                'uuid' => $requestChange->json(
+                    'data.challenge_id'
+                ),
 
-                'attempts' =>
-                    1,
+                'attempts' => 1,
             ]
         );
     }
-
 }

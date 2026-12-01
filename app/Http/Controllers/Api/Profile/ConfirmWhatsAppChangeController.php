@@ -22,7 +22,7 @@ class ConfirmWhatsAppChangeController extends Controller
             'Unauthenticated.'
         );
 
-        $contacts->confirmWhatsApp(
+        $next = $contacts->confirmWhatsApp(
             $user,
             $request->validated(),
             $request
@@ -30,18 +30,8 @@ class ConfirmWhatsAppChangeController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' =>
-                'WhatsApp number updated.',
-            'data' => [
-                'whatsapp_number' =>
-                    $user->fresh()
-                        ->whatsapp_number,
-
-                'whatsapp_verified' =>
-                    $user->fresh()
-                        ->whatsapp_verified_at
-                    !== null,
-            ],
+            'message' => 'Registered email verified. A code was sent to the new mobile number.',
+            'data' => $next,
         ]);
     }
 }
