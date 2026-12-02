@@ -121,6 +121,13 @@ class AuthSecurityHardeningTest extends TestCase
             'module' => 'AUTH',
             'ip_address' => $ip,
         ]);
+        $this->assertSame(
+            1,
+            AuditLog::query()
+                ->where('action', 'API_LOGIN_MULTI_ACCOUNT_ATTACK')
+                ->where('ip_address', $ip)
+                ->count()
+        );
 
         $attack = AuditLog::query()
             ->where('action', 'API_LOGIN_MULTI_ACCOUNT_ATTACK')
