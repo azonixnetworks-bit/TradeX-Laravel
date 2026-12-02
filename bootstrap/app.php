@@ -9,6 +9,9 @@ use App\Console\Commands\PruneUserActivityCommand;
 use App\Console\Commands\StripeCheckCommand;
 use App\Console\Commands\SupportDailySummaryCommand;
 use App\Console\Commands\SupportSlaSweepCommand;
+use App\Console\Commands\SecurityIncidentSweepCommand;
+use App\Console\Commands\SecurityAlertDispatchCommand;
+use App\Console\Commands\OperationalSecuritySweepCommand;
 use App\Http\Middleware\AdminAuthenticate;
 use App\Http\Middleware\AdminSecurityHeaders;
 use App\Http\Middleware\EnsureAdminDevice;
@@ -47,6 +50,9 @@ return Application::configure(basePath: dirname(__DIR__))
         StripeCheckCommand::class,
         SupportDailySummaryCommand::class,
         SupportSlaSweepCommand::class,
+        SecurityIncidentSweepCommand::class,
+        SecurityAlertDispatchCommand::class,
+        OperationalSecuritySweepCommand::class,
     ])
     ->withMiddleware(function (Middleware $middleware): void {
         /*
