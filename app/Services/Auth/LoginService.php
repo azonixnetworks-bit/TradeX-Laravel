@@ -24,7 +24,8 @@ class LoginService
         private readonly AccessTokenService $accessTokens,
         private readonly RefreshTokenService $refreshTokens,
         private readonly QuickUnlockPolicyService $quickUnlockPolicy,
-        private readonly DeviceCredentialVerifier $deviceCredentials
+        private readonly DeviceCredentialVerifier $deviceCredentials,
+        private readonly MultiAccountLoginGuard $multiAccountGuard
     ) {}
 
     public function login(
@@ -32,6 +33,7 @@ class LoginService
         Request $request
     ): array {
         $normalizedEmail = mb_strtolower(trim((string) $payload['email']));
+        $this->multiAccountGuard->ensureAllowed($request);
         $lockoutKey = 'api-login-account|'.hash('sha256', $normalizedEmail);
         $maximumAttempts = max(1, (int) config(
             'tradex_auth.rate_limits.login_failed_attempts',
@@ -85,6 +87,7 @@ class LoginService
                 $request,
                 'INVALID_CREDENTIALS'
             );
+            $this->multiAccountGuard->inspectFailure($request);
 
             throw new AuthApiException(
                 401,
