@@ -22,6 +22,16 @@ class SecurityIncidentSweepCommand extends Command
             'API_LOGIN_LOCKED' => ['HIGH', 'Customer login temporarily locked'],
             'API_LOGIN_BLOCKED' => ['HIGH', 'Blocked customer account login attempted'],
             'API_TOTP_FAILED' => ['HIGH', 'Customer TOTP verification failed'],
+            'USER_TOTP_ENABLED' => ['HIGH', 'Customer authenticator security enabled'],
+            'USER_TOTP_ENABLE_FAILED' => ['HIGH', 'Customer authenticator enable verification failed'],
+            'PROFILE_CONTACT_CHANGE_CONFIRMED' => ['CRITICAL', 'Customer contact information changed'],
+            'PROFILE_CONTACT_CHANGE_OTP_FAILED' => ['MEDIUM', 'Customer contact-change OTP failed'],
+            'PASSWORD_RECOVERY_COMPLETED' => ['HIGH', 'Customer password recovery completed'],
+            'DEVICE_REGISTERED' => ['HIGH', 'New customer device registered'],
+            'DEVICE_REREGISTERED' => ['HIGH', 'Customer device re-registered'],
+            'DEVICE_REPLACED' => ['HIGH', 'Customer trusted device replaced'],
+            'PROFILE_REMOTE_DEVICE_REVOKED' => ['HIGH', 'Customer device remotely revoked'],
+            'USER_STATUS_CHANGED' => ['HIGH', 'Customer account status changed'],
         ];
         $created = 0;
 
