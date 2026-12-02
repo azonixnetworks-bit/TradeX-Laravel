@@ -13,6 +13,13 @@ return [
         'share_card_per_minute' => 30,
     ],
 
+    'multi_account_ip' => [
+        'enabled' => (bool) env('TRADEX_MULTI_ACCOUNT_IP_ENABLED', true),
+        'distinct_accounts' => (int) env('TRADEX_MULTI_ACCOUNT_IP_THRESHOLD', 5),
+        'window_minutes' => (int) env('TRADEX_MULTI_ACCOUNT_IP_WINDOW_MINUTES', 10),
+        'block_seconds' => (int) env('TRADEX_MULTI_ACCOUNT_IP_BLOCK_SECONDS', 3600),
+    ],
+
     'totp' => [
         'period_seconds' => 30,
         'digits' => 6,

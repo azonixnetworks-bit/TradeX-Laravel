@@ -21,6 +21,8 @@ class SecurityIncidentSweepCommand extends Command
             'DEVICE_REVOKED' => ['HIGH', 'Trusted device revoked'],
             'API_LOGIN_LOCKED' => ['HIGH', 'Customer login temporarily locked'],
             'API_LOGIN_BLOCKED' => ['HIGH', 'Blocked customer account login attempted'],
+            'API_LOGIN_MULTI_ACCOUNT_ATTACK' => ['CRITICAL', 'Multiple customer accounts targeted from one IP'],
+            'API_LOGIN_IP_BLOCKED' => ['HIGH', 'Blocked hostile IP attempted another customer login'],
             'API_TOTP_FAILED' => ['HIGH', 'Customer TOTP verification failed'],
             'USER_TOTP_ENABLED' => ['HIGH', 'Customer authenticator security enabled'],
             'USER_TOTP_ENABLE_FAILED' => ['HIGH', 'Customer authenticator enable verification failed'],
