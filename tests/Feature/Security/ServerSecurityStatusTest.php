@@ -8,8 +8,7 @@ class ServerSecurityStatusTest extends TestCase
 {
     public function test_api_hostname_exposes_minimal_health_response(): void
     {
-        $this->withServerVariables(['HTTP_HOST' => 'api.tradex.lk'])
-            ->get('/health')
+        $this->get('https://api.tradex.lk/health')
             ->assertOk()
             ->assertExactJson([
                 'service' => 'tradex-api',
