@@ -19,6 +19,9 @@ class SecurityIncidentSweepCommand extends Command
             'ADMIN_DEVICE_LOGIN_BLOCKED' => ['CRITICAL', 'Admin device login blocked'],
             'REGISTRATION_OTP_FAILED' => ['MEDIUM', 'Registration OTP verification failed'],
             'DEVICE_REVOKED' => ['HIGH', 'Trusted device revoked'],
+            'API_LOGIN_LOCKED' => ['HIGH', 'Customer login temporarily locked'],
+            'API_LOGIN_BLOCKED' => ['HIGH', 'Blocked customer account login attempted'],
+            'API_TOTP_FAILED' => ['HIGH', 'Customer TOTP verification failed'],
         ];
         $created = 0;
 

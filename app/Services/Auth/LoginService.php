@@ -39,6 +39,15 @@ class LoginService
         ));
 
         if (RateLimiter::tooManyAttempts($lockoutKey, $maximumAttempts)) {
+            $this->recordFailure(
+                'API_LOGIN_LOCKED',
+                null,
+                $normalizedEmail,
+                $payload,
+                $request,
+                'FAILED_LOGIN_THRESHOLD'
+            );
+
             throw new AuthApiException(
                 429,
                 'ACCOUNT_LOGIN_LOCKED',
@@ -68,6 +77,15 @@ class LoginService
                 ))
             );
 
+            $this->recordFailure(
+                'API_LOGIN_FAILED',
+                $candidate,
+                $normalizedEmail,
+                $payload,
+                $request,
+                'INVALID_CREDENTIALS'
+            );
+
             throw new AuthApiException(
                 401,
                 'INVALID_CREDENTIALS',
@@ -76,6 +94,15 @@ class LoginService
         }
 
         if (! $candidate->canLogin()) {
+            $this->recordFailure(
+                'API_LOGIN_BLOCKED',
+                $candidate,
+                $normalizedEmail,
+                $payload,
+                $request,
+                'ACCOUNT_NOT_ACTIVE'
+            );
+
             throw new AuthApiException(
                 403,
                 'ACCOUNT_NOT_ACTIVE',
@@ -83,7 +110,8 @@ class LoginService
             );
         }
 
-        $result = DB::transaction(
+        try {
+            $result = DB::transaction(
             function () use (
                 $candidate,
                 $payload,
@@ -205,11 +233,51 @@ class LoginService
                     'quick_unlock_method' => $quickUnlockMethod,
                 ];
             }
-        );
+            );
+        } catch (AuthApiException $exception) {
+            if (in_array($exception->apiCode, ['INVALID_TOTP', 'TOTP_REPLAYED'], true)) {
+                $this->recordFailure(
+                    'API_TOTP_FAILED',
+                    $candidate,
+                    $normalizedEmail,
+                    $payload,
+                    $request,
+                    $exception->apiCode
+                );
+            }
+
+            throw $exception;
+        }
 
         RateLimiter::clear($lockoutKey);
 
         return $result;
+    }
+
+    private function recordFailure(
+        string $action,
+        ?User $user,
+        string $normalizedEmail,
+        array $payload,
+        Request $request,
+        string $reason
+    ): void {
+        AuditLog::record(
+            'SYSTEM',
+            null,
+            $action,
+            'AUTH',
+            $user ? 'USER' : null,
+            $user?->getKey(),
+            null,
+            [
+                'account_reference' => hash('sha256', $normalizedEmail),
+                'platform' => $payload['platform'] ?? null,
+                'reason' => $reason,
+            ],
+            $request->ip(),
+            $request->userAgent()
+        );
     }
 
     private function enableQuickUnlockAfterStrongLogin(
