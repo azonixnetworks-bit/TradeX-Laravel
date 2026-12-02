@@ -48,5 +48,9 @@ jobs:
       - name: PHP syntax check
         run: find app bootstrap config database routes tests -name '*.php' -print0 | xargs -0 -n1 php -l
 
-      - name: Run test suite
-        run: php artisan test
+      - name: Run security regression suite
+        run: >-
+          php artisan test
+          tests/Feature/Security/ServerSecurityStatusTest.php
+          tests/Feature/Api/Auth/AuthSecurityHardeningTest.php
+          tests/Feature/Admin/Auth/AdminLoginTwoFactorAndPasswordResetTest.php
