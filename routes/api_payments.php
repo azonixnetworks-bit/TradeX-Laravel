@@ -73,7 +73,7 @@ Route::middleware([
             '/manual-orders',
             PrepareManualPaymentController::class
         )
-            ->middleware('throttle:api-payments-create')
+            ->middleware(['throttle:api-payments-create', 'tradex.payment-abuse'])
             ->name('manual-orders.create');
 
         Route::post(
@@ -81,7 +81,7 @@ Route::middleware([
             SubmitPreparedBankEvidenceController::class
         )
             ->whereUuid('paymentOrder')
-            ->middleware('throttle:api-payments-create')
+            ->middleware(['throttle:api-payments-create', 'tradex.payment-abuse'])
             ->name('manual-orders.bank-evidence');
 
         Route::post(
@@ -89,7 +89,7 @@ Route::middleware([
             SubmitPreparedUsdtEvidenceController::class
         )
             ->whereUuid('paymentOrder')
-            ->middleware('throttle:api-payments-create')
+            ->middleware(['throttle:api-payments-create', 'tradex.payment-abuse'])
             ->name('manual-orders.usdt-evidence');
 
         Route::post(
@@ -97,7 +97,7 @@ Route::middleware([
             SubmitPreparedCryptoEvidenceController::class
         )
             ->whereUuid('paymentOrder')
-            ->middleware('throttle:api-payments-create')
+            ->middleware(['throttle:api-payments-create', 'tradex.payment-abuse'])
             ->name('manual-orders.crypto-evidence');
 
         Route::get(
@@ -134,7 +134,7 @@ Route::middleware([
             '/paypal/orders',
             CreatePayPalOrderController::class
         )
-            ->middleware('throttle:api-payments-create')
+            ->middleware(['throttle:api-payments-create', 'tradex.payment-abuse'])
             ->name('paypal.orders.create');
 
         Route::post(
@@ -142,34 +142,34 @@ Route::middleware([
             CapturePayPalOrderController::class
         )
             ->whereUuid('paymentOrder')
-            ->middleware('throttle:api-payments-capture')
+            ->middleware(['throttle:api-payments-capture', 'tradex.payment-abuse'])
             ->name('paypal.orders.capture');
 
         Route::post(
             '/stripe/checkout-sessions',
             CreateStripeCheckoutController::class
         )
-            ->middleware('throttle:api-payments-create')
+            ->middleware(['throttle:api-payments-create', 'tradex.payment-abuse'])
             ->name('stripe.checkout-sessions.create');
 
         Route::post(
             '/nowpayments/invoices',
             CreateNowPaymentsInvoiceController::class
         )
-            ->middleware('throttle:api-payments-create')
+            ->middleware(['throttle:api-payments-create', 'tradex.payment-abuse'])
             ->name('nowpayments.invoices.create');
 
         Route::post(
             '/bank-deposits',
             SubmitBankDepositController::class
         )
-            ->middleware('throttle:api-payments-create')
+            ->middleware(['throttle:api-payments-create', 'tradex.payment-abuse'])
             ->name('bank-deposits.store');
 
         Route::post(
             '/usdt-deposits',
             SubmitUsdtDepositController::class
         )
-            ->middleware('throttle:api-payments-create')
+            ->middleware(['throttle:api-payments-create', 'tradex.payment-abuse'])
             ->name('usdt-deposits.store');
     });
