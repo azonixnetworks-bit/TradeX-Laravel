@@ -2,11 +2,11 @@
 
 namespace App\Services\Auth\PasswordRecovery;
 
+use App\Exceptions\AuthApiException;
 use App\Models\AuditLog;
 use App\Models\PasswordRecoveryOtpChallenge;
 use App\Models\PasswordRecoverySession;
 use App\Models\User;
-use App\Exceptions\AuthApiException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -15,8 +15,7 @@ class PasswordRecoverySessionService
     public function __construct(
         private readonly PasswordRecoverySecurity $security,
         private readonly PasswordRecoveryOtpService $otp
-    ) {
-    }
+    ) {}
 
     public function start(
         string $email,
@@ -63,9 +62,14 @@ class PasswordRecoverySessionService
             $user !== null
             && (
                 ! $user->canLogin()
-                || $user->email_verified_at === null
-                || $user->whatsapp_verified_at === null
-                || ! $user->hasConfirmedTotp()
+                || (
+                    $firstChannel === PasswordRecoveryOtpChallenge::CHANNEL_EMAIL
+                    && $user->email_verified_at === null
+                )
+                || (
+                    $firstChannel === PasswordRecoveryOtpChallenge::CHANNEL_WHATSAPP
+                    && $user->whatsapp_verified_at === null
+                )
             )
         ) {
             $user = null;
@@ -96,20 +100,17 @@ class PasswordRecoverySessionService
                     ->create([
                         'user_id' => $user?->getKey(),
                         'start_channel' => $firstChannel,
-                        'access_token_hash' =>
-                            $this->security->accessTokenHash(
-                                $accessToken
-                            ),
-                        'email_hmac' =>
-                            $this->security->hmac(
-                                'email',
-                                $normalizedEmail
-                            ),
-                        'whatsapp_hmac' =>
-                            $this->security->hmac(
-                                'whatsapp',
-                                $normalizedWhatsapp
-                            ),
+                        'access_token_hash' => $this->security->accessTokenHash(
+                            $accessToken
+                        ),
+                        'email_hmac' => $this->security->hmac(
+                            'email',
+                            $normalizedEmail
+                        ),
+                        'whatsapp_hmac' => $this->security->hmac(
+                            'whatsapp',
+                            $normalizedWhatsapp
+                        ),
                         'expires_at' => now()->addMinutes(
                             max(
                                 5,
@@ -163,8 +164,7 @@ class PasswordRecoverySessionService
             'next_action' => $firstChannel === PasswordRecoveryOtpChallenge::CHANNEL_EMAIL
                 ? 'VERIFY_EMAIL_OTP'
                 : 'VERIFY_WHATSAPP_OTP',
-            'message' =>
-                'If the supplied account details are eligible, a verification code has been sent.',
+            'message' => 'If the supplied account details are eligible, a verification code has been sent.',
         ];
     }
 
@@ -206,8 +206,7 @@ class PasswordRecoverySessionService
         PasswordRecoverySession $session
     ): void {
         $session->forceFill([
-            'email_verified_at' =>
-                $session->email_verified_at ?? now(),
+            'email_verified_at' => $session->email_verified_at ?? now(),
         ])->save();
     }
 
@@ -215,8 +214,7 @@ class PasswordRecoverySessionService
         PasswordRecoverySession $session
     ): void {
         $session->forceFill([
-            'whatsapp_verified_at' =>
-                $session->whatsapp_verified_at ?? now(),
+            'whatsapp_verified_at' => $session->whatsapp_verified_at ?? now(),
         ])->save();
     }
 }

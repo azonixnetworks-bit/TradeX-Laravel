@@ -10,9 +10,9 @@ use Tests\TestCase;
 
 class PasswordRecoveryEitherContactTest extends TestCase
 {
-    use RefreshDatabase;
     use CreatesPasswordRecoveryFlow;
     use CreatesTradeXMobileSession;
+    use RefreshDatabase;
 
     protected function setUp(): void
     {
@@ -81,6 +81,25 @@ class PasswordRecoveryEitherContactTest extends TestCase
         ])->assertOk()->assertJsonPath('data.next_action', 'VERIFY_TOTP');
 
         $this->assertTrue($session->fresh()->hasVerifiedContacts());
+    }
+
+    public function test_verified_mobile_can_start_sms_recovery_without_totp_setup(): void
+    {
+        $user = $this->createApiUser();
+        $user->forceFill([
+            'email' => null,
+            'email_verified_at' => null,
+            'totp_secret' => null,
+            'totp_confirmed_at' => null,
+            'totp_last_used_step' => null,
+        ])->save();
+
+        $start = $this->postJson('/api/v1/auth/password-recovery/start', [
+            'whatsapp_number' => $user->whatsapp_number,
+        ])->assertAccepted()->assertJsonPath('data.next_action', 'VERIFY_WHATSAPP_OTP');
+
+        $session = PasswordRecoverySession::where('uuid', $start->json('data.recovery_id'))->firstOrFail();
+        $this->assertSame($user->getKey(), $session->user_id);
     }
 
     public function test_missing_both_contacts_is_rejected(): void
