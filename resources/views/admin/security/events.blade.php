@@ -42,6 +42,13 @@
         >
             Protection Posture
         </a>
+
+        <a
+            class="secondary-btn"
+            href="{{ route('admin.security.server-status') }}"
+        >
+            Server Status
+        </a>
     @endif
 </div>
 

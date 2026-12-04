@@ -2,7 +2,9 @@
 
 namespace App\Providers;
 
+use App\Models\AuditLog;
 use App\Models\PersonalAccessToken;
+use App\Services\Security\LoginCountryMonitor;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -19,6 +21,14 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        AuditLog::created(function (AuditLog $audit): void {
+            try {
+                app(LoginCountryMonitor::class)->observe($audit);
+            } catch (\Throwable) {
+                // GeoIP enrichment must never interrupt authentication.
+            }
+        });
+
         Sanctum::usePersonalAccessTokenModel(
             PersonalAccessToken::class
         );

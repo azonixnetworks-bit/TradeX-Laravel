@@ -4,8 +4,11 @@ use App\Console\Commands\ActivityReadinessCheckCommand;
 use App\Console\Commands\AdminReleaseCheckCommand;
 use App\Console\Commands\MobileApiReleaseCheckCommand;
 use App\Console\Commands\NowPaymentsCheckCommand;
+use App\Console\Commands\OperationalSecuritySweepCommand;
 use App\Console\Commands\PruneTradeJournalCommand;
 use App\Console\Commands\PruneUserActivityCommand;
+use App\Console\Commands\SecurityAlertDispatchCommand;
+use App\Console\Commands\SecurityIncidentSweepCommand;
 use App\Console\Commands\StripeCheckCommand;
 use App\Console\Commands\SupportDailySummaryCommand;
 use App\Console\Commands\SupportSlaSweepCommand;
@@ -17,6 +20,7 @@ use App\Http\Middleware\EnsureTradingFloorAccessDevice;
 use App\Http\Middleware\ForceAdminTotp;
 use App\Http\Middleware\HardenAdminSession;
 use App\Http\Middleware\HardenMobileApiRequests;
+use App\Http\Middleware\MonitorPaymentAbuse;
 use App\Http\Middleware\StaffAuthenticate;
 use App\Support\Admin\AdminWebExceptionResponder;
 use Illuminate\Foundation\Application;
@@ -47,6 +51,9 @@ return Application::configure(basePath: dirname(__DIR__))
         StripeCheckCommand::class,
         SupportDailySummaryCommand::class,
         SupportSlaSweepCommand::class,
+        SecurityIncidentSweepCommand::class,
+        SecurityAlertDispatchCommand::class,
+        OperationalSecuritySweepCommand::class,
     ])
     ->withMiddleware(function (Middleware $middleware): void {
         /*
@@ -104,6 +111,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'admin.auth' => AdminAuthenticate::class,
             'staff.auth' => StaffAuthenticate::class,
             'tradex.mobile' => EnsureTradeXMobileApiSession::class,
+            'tradex.payment-abuse' => MonitorPaymentAbuse::class,
             'trading.floor.device' => EnsureTradingFloorAccessDevice::class,
         ]);
     })

@@ -110,6 +110,18 @@ Schedule::command('tradex:support:sweep')
     ->withoutOverlapping(10)
     ->when(fn (): bool => (bool) config('support.sla_sweep_enabled', true));
 
+Schedule::command('tradex:security:incidents')
+    ->everyMinute()
+    ->withoutOverlapping(5);
+
+Schedule::command('tradex:security:alerts')
+    ->everyMinute()
+    ->withoutOverlapping(5);
+
+Schedule::command('tradex:security:operations')
+    ->everyFiveMinutes()
+    ->withoutOverlapping(10);
+
 Schedule::command('tradex:support:daily-summary')
     ->dailyAt((string) config('support.daily_summary_time', '08:30'))
     ->timezone((string) config('support.timezone', 'Asia/Colombo'))

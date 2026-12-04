@@ -4,6 +4,26 @@ use Illuminate\Support\Facades\Route;
 
 /*
 |--------------------------------------------------------------------------
+| Public API service status
+|--------------------------------------------------------------------------
+|
+| The API hostname must never fall through to the public Angular frontend.
+| Keep this response deliberately small: it is suitable for uptime probes
+| and does not disclose framework, dependency or infrastructure details.
+|
+*/
+Route::domain('api.tradex.lk')->group(function (): void {
+    $status = static fn () => response()->json([
+        'service' => 'tradex-api',
+        'status' => 'ok',
+    ]);
+
+    Route::get('/', $status)->name('api.service');
+    Route::get('/health', $status)->name('api.health');
+});
+
+/*
+|--------------------------------------------------------------------------
 | Public Angular frontend
 |--------------------------------------------------------------------------
 |
