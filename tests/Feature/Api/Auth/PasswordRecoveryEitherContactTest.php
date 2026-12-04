@@ -20,7 +20,7 @@ class PasswordRecoveryEitherContactTest extends TestCase
         $this->configurePasswordRecoveryTesting();
     }
 
-    public function test_email_only_starts_email_then_whatsapp_while_preserving_both_factors(): void
+    public function test_email_only_recovery_requires_only_email_otp(): void
     {
         $user = $this->createApiUser();
         $start = $this->postJson('/api/v1/auth/password-recovery/start', [
@@ -36,20 +36,17 @@ class PasswordRecoveryEitherContactTest extends TestCase
             'recovery_token' => $start->json('data.recovery_token'),
         ];
 
-        $this->postJson('/api/v1/auth/password-recovery/email/verify', [
+        $verified = $this->postJson('/api/v1/auth/password-recovery/email/verify', [
             ...$base,
             'otp_code' => $this->passwordRecoveryOtp,
-        ])->assertOk()->assertJsonPath('data.next_action', 'VERIFY_WHATSAPP_OTP');
+        ])->assertOk()->assertJsonPath('data.next_action', 'RESET_PASSWORD');
 
-        $this->postJson('/api/v1/auth/password-recovery/whatsapp/verify', [
-            ...$base,
-            'otp_code' => $this->passwordRecoveryOtp,
-        ])->assertOk()->assertJsonPath('data.next_action', 'VERIFY_TOTP');
-
-        $this->assertTrue($session->fresh()->hasVerifiedContacts());
+        $this->assertNotEmpty($verified->json('data.reset_token'));
+        $this->assertNotNull($session->fresh()->email_verified_at);
+        $this->assertNull($session->fresh()->whatsapp_verified_at);
     }
 
-    public function test_whatsapp_only_starts_whatsapp_then_email_and_totp(): void
+    public function test_whatsapp_only_recovery_requires_only_sms_otp(): void
     {
         $user = $this->createApiUser();
         $start = $this->postJson('/api/v1/auth/password-recovery/start', [
@@ -65,22 +62,14 @@ class PasswordRecoveryEitherContactTest extends TestCase
             'recovery_token' => $start->json('data.recovery_token'),
         ];
 
-        $this->postJson('/api/v1/auth/password-recovery/email/verify', [
+        $verified = $this->postJson('/api/v1/auth/password-recovery/whatsapp/verify', [
             ...$base,
             'otp_code' => $this->passwordRecoveryOtp,
-        ])->assertStatus(409)->assertJsonPath('error.code', 'PASSWORD_RECOVERY_WHATSAPP_REQUIRED');
+        ])->assertOk()->assertJsonPath('data.next_action', 'RESET_PASSWORD');
 
-        $this->postJson('/api/v1/auth/password-recovery/whatsapp/verify', [
-            ...$base,
-            'otp_code' => $this->passwordRecoveryOtp,
-        ])->assertOk()->assertJsonPath('data.next_action', 'VERIFY_EMAIL_OTP');
-
-        $this->postJson('/api/v1/auth/password-recovery/email/verify', [
-            ...$base,
-            'otp_code' => $this->passwordRecoveryOtp,
-        ])->assertOk()->assertJsonPath('data.next_action', 'VERIFY_TOTP');
-
-        $this->assertTrue($session->fresh()->hasVerifiedContacts());
+        $this->assertNotEmpty($verified->json('data.reset_token'));
+        $this->assertNotNull($session->fresh()->whatsapp_verified_at);
+        $this->assertNull($session->fresh()->email_verified_at);
     }
 
     public function test_verified_mobile_can_start_sms_recovery_without_totp_setup(): void

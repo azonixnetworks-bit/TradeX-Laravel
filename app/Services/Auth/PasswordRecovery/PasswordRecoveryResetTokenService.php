@@ -12,44 +12,13 @@ class PasswordRecoveryResetTokenService
     public function __construct(
         private readonly PasswordRecoverySecurity $security,
         private readonly PasswordRecoveryDeliveryService $delivery
-    ) {
-    }
+    ) {}
 
     public function issueAndDeliver(
         PasswordRecoverySession $session,
         Request $request
     ): void {
-        if (
-            ! $session->isUsable()
-            || ! $session->isReadyForResetLink()
-            || $session->user === null
-        ) {
-            throw new AuthApiException(
-                409,
-                'PASSWORD_RECOVERY_NOT_READY',
-                'Complete all password recovery verification steps first.'
-            );
-        }
-
-        $token = $this->tokenValue();
-
-        $session->forceFill([
-            'reset_token_hash' =>
-                $this->security->hmac(
-                    'reset-token',
-                    $token
-                ),
-            'reset_token_issued_at' => now(),
-            'reset_token_expires_at' => now()->addMinutes(
-                max(
-                    5,
-                    (int) config(
-                        'tradex_password_recovery.reset_token_minutes',
-                        15
-                    )
-                )
-            ),
-        ])->save();
+        $token = $this->issueToken($session);
 
         $this->delivery->sendResetLink(
             (string) $session->user->email,
@@ -71,6 +40,42 @@ class PasswordRecoveryResetTokenService
             $request->ip(),
             $request->userAgent()
         );
+    }
+
+    public function issueToken(PasswordRecoverySession $session): string
+    {
+        if (
+            ! $session->isUsable()
+            || ! $session->isReadyForResetLink()
+            || $session->user === null
+        ) {
+            throw new AuthApiException(
+                409,
+                'PASSWORD_RECOVERY_NOT_READY',
+                'Complete all password recovery verification steps first.'
+            );
+        }
+
+        $token = $this->tokenValue();
+
+        $session->forceFill([
+            'reset_token_hash' => $this->security->hmac(
+                'reset-token',
+                $token
+            ),
+            'reset_token_issued_at' => now(),
+            'reset_token_expires_at' => now()->addMinutes(
+                max(
+                    5,
+                    (int) config(
+                        'tradex_password_recovery.reset_token_minutes',
+                        15
+                    )
+                )
+            ),
+        ])->save();
+
+        return $token;
     }
 
     public function assertValid(

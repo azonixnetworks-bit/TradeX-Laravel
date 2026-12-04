@@ -17,8 +17,7 @@ class PasswordRecoveryFlowService
         private readonly PasswordRecoveryOtpService $otp,
         private readonly PasswordRecoveryResetTokenService $resetTokens,
         private readonly TotpService $totp
-    ) {
-    }
+    ) {}
 
     public function verifyEmail(
         string $recoveryId,
@@ -31,14 +30,11 @@ class PasswordRecoveryFlowService
             $recoveryToken
         );
 
-        if (
-            $session->start_channel === PasswordRecoveryOtpChallenge::CHANNEL_WHATSAPP
-            && $session->whatsapp_verified_at === null
-        ) {
+        if ($session->start_channel !== PasswordRecoveryOtpChallenge::CHANNEL_EMAIL) {
             throw new AuthApiException(
                 409,
-                'PASSWORD_RECOVERY_WHATSAPP_REQUIRED',
-                'WhatsApp verification must be completed first.'
+                'PASSWORD_RECOVERY_CHANNEL_INVALID',
+                'Use the recovery channel selected when recovery was started.'
             );
         }
 
@@ -56,13 +52,7 @@ class PasswordRecoveryFlowService
 
         $session->refresh();
 
-        if ($session->whatsapp_verified_at === null) {
-            $this->otp->issue(
-                $session->fresh('user'),
-                PasswordRecoveryOtpChallenge::CHANNEL_WHATSAPP,
-                false
-            );
-        }
+        $resetToken = $this->resetTokens->issueToken($session->fresh('user'));
 
         $this->audit(
             $session->user,
@@ -73,9 +63,8 @@ class PasswordRecoveryFlowService
 
         return [
             'email_verified' => true,
-            'next_action' => $session->whatsapp_verified_at === null
-                ? 'VERIFY_WHATSAPP_OTP'
-                : 'VERIFY_TOTP',
+            'reset_token' => $resetToken,
+            'next_action' => 'RESET_PASSWORD',
         ];
     }
 
@@ -131,14 +120,11 @@ class PasswordRecoveryFlowService
             $recoveryToken
         );
 
-        if (
-            $session->start_channel !== PasswordRecoveryOtpChallenge::CHANNEL_WHATSAPP
-            && $session->email_verified_at === null
-        ) {
+        if ($session->start_channel !== PasswordRecoveryOtpChallenge::CHANNEL_WHATSAPP) {
             throw new AuthApiException(
                 409,
-                'PASSWORD_RECOVERY_EMAIL_REQUIRED',
-                'Email verification must be completed first.'
+                'PASSWORD_RECOVERY_CHANNEL_INVALID',
+                'Use the recovery channel selected when recovery was started.'
             );
         }
 
@@ -156,13 +142,7 @@ class PasswordRecoveryFlowService
 
         $session->refresh();
 
-        if ($session->email_verified_at === null) {
-            $this->otp->issue(
-                $session->fresh('user'),
-                PasswordRecoveryOtpChallenge::CHANNEL_EMAIL,
-                false
-            );
-        }
+        $resetToken = $this->resetTokens->issueToken($session->fresh('user'));
 
         $this->audit(
             $session->user,
@@ -173,9 +153,8 @@ class PasswordRecoveryFlowService
 
         return [
             'whatsapp_verified' => true,
-            'next_action' => $session->email_verified_at === null
-                ? 'VERIFY_EMAIL_OTP'
-                : 'VERIFY_TOTP',
+            'reset_token' => $resetToken,
+            'next_action' => 'RESET_PASSWORD',
         ];
     }
 

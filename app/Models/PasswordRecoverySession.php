@@ -82,7 +82,10 @@ class PasswordRecoverySession extends Model
 
     public function isReadyForResetLink(): bool
     {
-        return $this->hasVerifiedContacts()
-            && $this->totp_verified_at !== null;
+        return match ($this->start_channel) {
+            PasswordRecoveryOtpChallenge::CHANNEL_EMAIL => $this->email_verified_at !== null,
+            PasswordRecoveryOtpChallenge::CHANNEL_WHATSAPP => $this->whatsapp_verified_at !== null,
+            default => false,
+        };
     }
 }
