@@ -3,9 +3,12 @@
 namespace App\Http\Controllers\Admin\Security;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\Security\CreateManualBackupRequest;
 use App\Models\AdminUser;
 use App\Models\AuditLog;
 use App\Models\SecurityIncident;
+use App\Services\Admin\Security\AdminTotpService;
+use App\Services\Admin\Security\ManualBackupRequestService;
 use App\Services\Admin\Security\ServerStatusService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
@@ -45,5 +48,32 @@ class ServerStatusController extends Controller
         }
 
         return back()->with('success', 'Security incident resolved.');
+    }
+
+    public function createBackup(
+        CreateManualBackupRequest $request,
+        AdminTotpService $totp,
+        ManualBackupRequestService $backups
+    ): RedirectResponse {
+        $admin = auth('admin')->user();
+
+        abort_unless($admin instanceof AdminUser, 401);
+        abort_unless($admin->hasPermission('security.manage'), 403);
+        abort_unless($admin->hasConfirmedTotp(), 403, 'Admin TOTP is required.');
+
+        $totp->consumeLoginCode($admin, (string) $request->validated('totp_code'));
+        $requestId = $backups->queue($admin, $request->ip());
+
+        AuditLog::record(
+            'ADMIN', $admin->id, 'MANUAL_BACKUP_REQUESTED', 'SECURITY',
+            'BackupRequest', null, null,
+            ['request_id' => $requestId, 'authorization' => 'FRESH_TOTP'],
+            $request->ip(), $request->userAgent()
+        );
+
+        return back()->with(
+            'success',
+            'Verified backup request queued. The status panel will update after server-side verification completes.'
+        );
     }
 }
