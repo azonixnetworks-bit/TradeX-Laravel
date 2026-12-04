@@ -1231,9 +1231,6 @@
                             $device->revoked_at === null
                     )->values();
 
-                $activeMobileDevice =
-                    $activeMobileDevices->first();
-
                 $activeDesktopDevice =
                     $devices->first(
                         fn ($device) =>
@@ -1277,167 +1274,184 @@
                 <div class="live-device-grid">
 
 
-                    {{-- MOBILE SLOT --}}
+                    {{-- MOBILE SLOTS --}}
 
-                    <div class="live-device-card">
+                    @for($mobileSlotIndex = 0; $mobileSlotIndex < 2; $mobileSlotIndex++)
 
-                        <div class="device-card-top">
+                        @php
+                            $mobileDevice =
+                                $activeMobileDevices->get(
+                                    $mobileSlotIndex
+                                );
+                        @endphp
 
-                            <div class="device-icon">
-                                ▯
-                            </div>
+                        <div
+                            class="live-device-card"
+                            data-mobile-device-slot="{{ $mobileSlotIndex + 1 }}"
+                        >
 
-                            <div>
+                            <div class="device-card-top">
 
-                                <span class="device-slot-label">
-                                    MOBILE SLOT
-                                </span>
-
-                                <strong>
-                                    {{ $activeMobileDevices->count() }} / 2 Active
-                                </strong>
-
-                            </div>
-
-                            <span
-                                class="device-slot-state
-                                {{ $activeMobileDevice
-                                    ? 'occupied'
-                                    : 'available'
-                                }}"
-                            >
-                                {{ $activeMobileDevice
-                                    ? 'ACTIVE'
-                                    : 'FREE'
-                                }}
-                            </span>
-
-                        </div>
-
-
-                        @if($activeMobileDevice)
-
-                            <div class="device-card-info">
+                                <div class="device-icon">
+                                    ▯
+                                </div>
 
                                 <div>
 
-                                    <span>
-                                        Device
+                                    <span class="device-slot-label">
+                                        MOBILE SLOT {{ $mobileSlotIndex + 1 }}
                                     </span>
 
                                     <strong>
-                                        {{ $activeMobileDevice->device_name
-                                            ?? $activeMobileDevice->device_model
-                                            ?? 'Mobile Device'
+                                        {{ $mobileDevice
+                                            ? 'Registered device'
+                                            : 'Available'
                                         }}
                                     </strong>
 
                                 </div>
 
-
-                                <div>
-
-                                    <span>
-                                        Platform
-                                    </span>
-
-                                    <strong>
-                                        {{ $activeMobileDevice->platform }}
-                                    </strong>
-
-                                </div>
-
-
-                                <div>
-
-                                    <span>
-                                        Trusted
-                                    </span>
-
-                                    <strong
-                                        class="{{ $activeMobileDevice->is_trusted
-                                            ? 'text-green'
-                                            : 'text-orange'
-                                        }}"
-                                    >
-                                        {{ $activeMobileDevice->is_trusted
-                                            ? 'YES'
-                                            : 'PENDING'
-                                        }}
-                                    </strong>
-
-                                </div>
-
-
-                                <div>
-
-                                    <span>
-                                        Sessions
-                                    </span>
-
-                                    <strong>
-                                        {{ number_format(
-                                            $activeMobileDevice
-                                                ->active_refresh_tokens_count
-                                        ) }}
-                                    </strong>
-
-                                </div>
-
-
-                                <div>
-
-                                    <span>
-                                        Last Seen
-                                    </span>
-
-                                    <strong>
-                                        {{ $activeMobileDevice->last_seen_at
-                                            ? $activeMobileDevice->last_seen_at
-                                                ->format('d M Y H:i')
-                                            : '—'
-                                        }}
-                                    </strong>
-
-                                </div>
-
-                            </div>
-
-
-                            @if($canRevokeDevices)
-
-                                <button
-                                    type="button"
-                                    class="device-danger-button"
-                                    data-device-revoke
-                                    data-action-url="{{
-                                        route(
-                                            'admin.users.devices.revoke',
-                                            [
-                                                $user,
-                                                $activeMobileDevice
-                                            ]
-                                        )
-                                    }}"
-                                    data-device-name="{{
-                                        $activeMobileDevice->device_name
-                                        ?? 'Mobile Device'
+                                <span
+                                    class="device-slot-state
+                                    {{ $mobileDevice
+                                        ? 'occupied'
+                                        : 'available'
                                     }}"
                                 >
-                                    Revoke Mobile Device
-                                </button>
+                                    {{ $mobileDevice
+                                        ? 'ACTIVE'
+                                        : 'FREE'
+                                    }}
+                                </span>
+
+                            </div>
+
+
+                            @if($mobileDevice)
+
+                                <div class="device-card-info">
+
+                                    <div>
+
+                                        <span>
+                                            Device
+                                        </span>
+
+                                        <strong>
+                                            {{ $mobileDevice->device_name
+                                                ?? $mobileDevice->device_model
+                                                ?? 'Mobile Device'
+                                            }}
+                                        </strong>
+
+                                    </div>
+
+
+                                    <div>
+
+                                        <span>
+                                            Platform
+                                        </span>
+
+                                        <strong>
+                                            {{ $mobileDevice->platform }}
+                                        </strong>
+
+                                    </div>
+
+
+                                    <div>
+
+                                        <span>
+                                            Trusted
+                                        </span>
+
+                                        <strong
+                                            class="{{ $mobileDevice->is_trusted
+                                                ? 'text-green'
+                                                : 'text-orange'
+                                            }}"
+                                        >
+                                            {{ $mobileDevice->is_trusted
+                                                ? 'YES'
+                                                : 'PENDING'
+                                            }}
+                                        </strong>
+
+                                    </div>
+
+
+                                    <div>
+
+                                        <span>
+                                            Sessions
+                                        </span>
+
+                                        <strong>
+                                            {{ number_format(
+                                                $mobileDevice
+                                                    ->active_refresh_tokens_count
+                                            ) }}
+                                        </strong>
+
+                                    </div>
+
+
+                                    <div>
+
+                                        <span>
+                                            Last Seen
+                                        </span>
+
+                                        <strong>
+                                            {{ $mobileDevice->last_seen_at
+                                                ? $mobileDevice->last_seen_at
+                                                    ->format('d M Y H:i')
+                                                : '—'
+                                            }}
+                                        </strong>
+
+                                    </div>
+
+                                </div>
+
+
+                                @if($canRevokeDevices)
+
+                                    <button
+                                        type="button"
+                                        class="device-danger-button"
+                                        data-device-revoke
+                                        data-action-url="{{
+                                            route(
+                                                'admin.users.devices.revoke',
+                                                [
+                                                    $user,
+                                                    $mobileDevice
+                                                ]
+                                            )
+                                        }}"
+                                        data-device-name="{{
+                                            $mobileDevice->device_name
+                                            ?? 'Mobile Device'
+                                        }}"
+                                    >
+                                        Revoke This Mobile Device
+                                    </button>
+
+                                @endif
+
+                            @else
+
+                                <div class="empty-device-slot">
+                                    Mobile slot {{ $mobileSlotIndex + 1 }} is available.
+                                </div>
 
                             @endif
 
-                        @else
+                        </div>
 
-                            <div class="empty-device-slot">
-                                No active mobile device registered.
-                            </div>
-
-                        @endif
-
-                    </div>
+                    @endfor
 
 
                     {{-- DESKTOP SLOT --}}

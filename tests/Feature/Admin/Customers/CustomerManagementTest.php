@@ -825,6 +825,82 @@ class CustomerManagementTest extends TestCase
             ->assertSee($referral->email);
     }
 
+    public function test_customer_detail_lists_both_mobile_devices_with_individual_revoke_actions(): void
+    {
+        $admin = $this->adminWithPermissions([
+            'users.view',
+            'users.view_details',
+            'users.devices.view',
+            'users.devices.revoke',
+        ]);
+
+        $customer = $this->createCustomer([
+            'name' => 'Two Mobile Device Customer',
+        ]);
+
+        $firstDeviceId = DB::table('user_devices')->insertGetId([
+            'uuid' => (string) Str::uuid(),
+            'user_id' => $customer->getKey(),
+            'device_slot' => 'MOBILE',
+            'platform' => 'ANDROID',
+            'device_name' => 'Samsung A12 Primary',
+            'installation_id_hash' => hash('sha256', 'samsung-a12-primary'),
+            'is_trusted' => true,
+            'is_active' => true,
+            'registered_at' => now()->subDay(),
+            'trusted_at' => now()->subDay(),
+            'last_seen_at' => now()->subMinute(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $secondDeviceId = DB::table('user_devices')->insertGetId([
+            'uuid' => (string) Str::uuid(),
+            'user_id' => $customer->getKey(),
+            'device_slot' => 'MOBILE',
+            'platform' => 'ANDROID',
+            'device_name' => 'Redmi Note 9 Pro Secondary',
+            'installation_id_hash' => hash('sha256', 'redmi-note-9-secondary'),
+            'is_trusted' => true,
+            'is_active' => true,
+            'registered_at' => now()->subHours(2),
+            'trusted_at' => now()->subHours(2),
+            'last_seen_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $response = $this->actingAs($admin, 'admin')
+            ->get(route('admin.users.show', $customer))
+            ->assertOk()
+            ->assertSee('MOBILE SLOT 1')
+            ->assertSee('MOBILE SLOT 2')
+            ->assertSee('Samsung A12 Primary')
+            ->assertSee('Redmi Note 9 Pro Secondary')
+            ->assertSee(
+                route('admin.users.devices.revoke', [
+                    $customer,
+                    $firstDeviceId,
+                ]),
+                false
+            )
+            ->assertSee(
+                route('admin.users.devices.revoke', [
+                    $customer,
+                    $secondDeviceId,
+                ]),
+                false
+            );
+
+        $this->assertSame(
+            2,
+            substr_count(
+                $response->getContent(),
+                'Revoke This Mobile Device'
+            )
+        );
+    }
+
     public function test_customer_detail_shows_only_that_customers_trade_journal(): void
     {
         $admin = $this->adminWithPermissions([
