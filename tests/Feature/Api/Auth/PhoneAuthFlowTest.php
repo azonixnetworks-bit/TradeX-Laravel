@@ -11,7 +11,7 @@ class PhoneAuthFlowTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_verified_mobile_can_create_passwordless_account_accept_agreements_and_receive_session(): void
+    public function test_verified_mobile_creates_password_account_and_can_login_again_without_sms(): void
     {
         config()->set('tradex_registration.delivery.whatsapp_driver', 'log');
 
@@ -37,6 +37,8 @@ class PhoneAuthFlowTest extends TestCase
 
         $complete = $this->postJson('/api/v1/auth/phone/complete', [
             ...$credentials,
+            'password' => 'StrongPass123!',
+            'password_confirmation' => 'StrongPass123!',
             'accept_risk' => true,
             'accept_disclaimer' => true,
             'accept_terms' => true,
@@ -52,8 +54,74 @@ class PhoneAuthFlowTest extends TestCase
 
         $user = User::query()->where('whatsapp_number', '+94771234567')->firstOrFail();
         $this->assertNull($user->email);
-        $this->assertNull($user->password);
+        $this->assertTrue(password_verify('StrongPass123!', $user->password));
         $this->assertNotNull($user->whatsapp_verified_at);
         $this->assertNotNull($challenge->fresh()->agreements_accepted_at);
+
+        $login = $this->postJson('/api/v1/auth/phone/login', [
+            'phone' => '+94771234567',
+            'password' => 'StrongPass123!',
+            'installation_id' => '11111111-2222-4333-8444-666666666666',
+            'platform' => 'ANDROID',
+            'device_name' => 'Samsung A12',
+        ])->assertOk();
+
+        $this->assertNotEmpty($login->json('data.access_token'));
+        $this->assertNotEmpty($login->json('data.refresh_token'));
+    }
+
+    public function test_phone_completion_requires_confirmed_password(): void
+    {
+        $challenge = PhoneAuthChallenge::query()->create([
+            'uuid' => 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+            'phone' => '+94770000000',
+            'country_code' => 'LK',
+            'otp_hash' => hash('sha256', '123456'),
+            'token_hash' => hash('sha256', str_repeat('t', 64)),
+            'expires_at' => now()->addMinutes(10),
+            'verified_at' => now(),
+        ]);
+
+        $this->postJson('/api/v1/auth/phone/complete', [
+            'challenge_id' => $challenge->uuid,
+            'challenge_token' => str_repeat('t', 64),
+            'accept_risk' => true,
+            'accept_disclaimer' => true,
+            'accept_terms' => true,
+            'installation_id' => '11111111-2222-4333-8444-555555555555',
+            'platform' => 'ANDROID',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['password']);
+    }
+
+    public function test_existing_passwordless_mobile_user_can_enrol_password_after_otp(): void
+    {
+        $user = User::factory()->create([
+            'email' => null,
+            'password' => null,
+            'whatsapp_number' => '+94770000001',
+        ]);
+        $challenge = PhoneAuthChallenge::query()->create([
+            'uuid' => 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff',
+            'phone' => $user->whatsapp_number,
+            'country_code' => 'LK',
+            'otp_hash' => hash('sha256', '123456'),
+            'token_hash' => hash('sha256', str_repeat('x', 64)),
+            'expires_at' => now()->addMinutes(10),
+            'verified_at' => now(),
+        ]);
+
+        $this->postJson('/api/v1/auth/phone/complete', [
+            'challenge_id' => $challenge->uuid,
+            'challenge_token' => str_repeat('x', 64),
+            'password' => 'StrongPass123!',
+            'password_confirmation' => 'StrongPass123!',
+            'accept_risk' => true,
+            'accept_disclaimer' => true,
+            'accept_terms' => true,
+            'installation_id' => '11111111-2222-4333-8444-777777777777',
+            'platform' => 'ANDROID',
+        ])->assertOk();
+
+        $this->assertTrue(password_verify('StrongPass123!', $user->fresh()->password));
     }
 }

@@ -8,10 +8,12 @@ use App\Models\PhoneAuthChallenge;
 use App\Models\User;
 use App\Models\UserSocialAccount;
 use App\Services\Auth\Registration\RegistrationOtpDeliveryService;
-use App\Services\Auth\Social\SocialSessionService;
 use App\Services\Auth\Social\SocialProviderVerifier;
+use App\Services\Auth\Social\SocialSessionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 
 class PhoneAuthService
@@ -20,8 +22,7 @@ class PhoneAuthService
         private readonly RegistrationOtpDeliveryService $delivery,
         private readonly SocialSessionService $sessions,
         private readonly SocialProviderVerifier $socialProviders,
-    ) {
-    }
+    ) {}
 
     public function start(string $phone, string $countryCode): array
     {
@@ -75,7 +76,8 @@ class PhoneAuthService
         string $token,
         array $device,
         Request $request,
-        ?string $googleCredential = null
+        ?string $googleCredential = null,
+        ?string $password = null
     ): array {
         $challenge = $this->resolve($uuid, $token);
         if ($challenge->verified_at === null) {
@@ -86,10 +88,13 @@ class PhoneAuthService
             ? $this->socialProviders->verify('google', $googleCredential)
             : null;
 
-        return DB::transaction(function () use ($challenge, $device, $request, $identity): array {
+        return DB::transaction(function () use ($challenge, $device, $request, $identity, $password): array {
             $locked = PhoneAuthChallenge::query()->whereKey($challenge->getKey())->lockForUpdate()->firstOrFail();
             $user = User::query()->where('whatsapp_number', $locked->phone)->first();
             $created = false;
+            if ($user instanceof User && $identity === null && filled($user->password)) {
+                throw new AuthApiException(409, 'PHONE_ALREADY_REGISTERED', 'This mobile number is already registered. Use Sign In.');
+            }
             if (! $user instanceof User) {
                 if ($identity?->email !== null && User::withTrashed()->where('email', $identity->email)->exists()) {
                     throw new AuthApiException(409, 'EMAIL_ALREADY_REGISTERED', 'This Google email is already registered. Use Sign In.');
@@ -101,7 +106,7 @@ class PhoneAuthService
                     'email_verified_at' => $identity?->emailVerified ? now() : null,
                     'whatsapp_number' => $locked->phone,
                     'whatsapp_verified_at' => $locked->verified_at,
-                    'password' => null,
+                    'password' => $identity === null ? $password : null,
                     'referral_code' => $this->referralCode(),
                     'country_code' => $locked->country_code,
                     'language_code' => 'en',
@@ -109,6 +114,13 @@ class PhoneAuthService
                     'status' => 'ACTIVE',
                 ]);
                 $created = true;
+            } elseif ($identity === null) {
+                // Accounts created by the earlier passwordless mobile flow can
+                // securely enroll a password only after proving ownership with SMS OTP.
+                $user->forceFill([
+                    'password' => $password,
+                    'whatsapp_verified_at' => $locked->verified_at,
+                ])->save();
             }
 
             if ($identity !== null) {
@@ -141,6 +153,30 @@ class PhoneAuthService
         }, 3);
     }
 
+    public function login(string $phone, string $password, array $device, Request $request): array
+    {
+        $normalized = '+'.ltrim(preg_replace('/\D+/', '', $phone) ?? '', '0');
+        $lockoutKey = 'api-phone-login|'.hash('sha256', $normalized);
+        $maximumAttempts = max(1, (int) config('tradex_auth.rate_limits.login_failed_attempts', 5));
+
+        if (RateLimiter::tooManyAttempts($lockoutKey, $maximumAttempts)) {
+            throw new AuthApiException(429, 'ACCOUNT_LOGIN_LOCKED', 'Too many failed login attempts. Try again later.');
+        }
+
+        $user = User::query()->where('whatsapp_number', $normalized)->first();
+        if (! $user instanceof User || blank($user->password) || ! Hash::check($password, (string) $user->password)) {
+            RateLimiter::hit($lockoutKey, max(1, (int) config('tradex_auth.rate_limits.login_lockout_seconds', 900)));
+            throw new AuthApiException(401, 'INVALID_CREDENTIALS', 'The mobile number or password is incorrect.');
+        }
+        if (! $user->canLogin()) {
+            throw new AuthApiException(403, 'ACCOUNT_NOT_ACTIVE', 'This account is not allowed to login.');
+        }
+
+        RateLimiter::clear($lockoutKey);
+
+        return $this->sessions->issue($user, $device, $request, 'PHONE_PASSWORD_LOGIN_SUCCESS');
+    }
+
     private function resolve(string $uuid, string $token): PhoneAuthChallenge
     {
         $challenge = PhoneAuthChallenge::query()->where('uuid', $uuid)->first();
@@ -149,6 +185,7 @@ class PhoneAuthService
             || $challenge->expires_at->isPast()) {
             throw new AuthApiException(401, 'PHONE_CHALLENGE_INVALID', 'The mobile verification session has expired.');
         }
+
         return $challenge;
     }
 
@@ -157,6 +194,7 @@ class PhoneAuthService
         do {
             $code = 'TX'.Str::upper(Str::random(10));
         } while (User::withTrashed()->where('referral_code', $code)->exists());
+
         return $code;
     }
 }

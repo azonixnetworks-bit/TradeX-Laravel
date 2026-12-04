@@ -66,6 +66,7 @@ Route::prefix('v1')
             ->name('auth.')
             ->group(function (): void {
                 Route::prefix('phone')->name('phone.')->group(function (): void {
+                    Route::post('/login', [PhoneAuthController::class, 'login'])->middleware('throttle:api-login')->name('login');
                     Route::post('/start', [PhoneAuthController::class, 'start'])->middleware('throttle:api-register-start')->name('start');
                     Route::post('/verify', [PhoneAuthController::class, 'verify'])->middleware('throttle:api-register-verify')->name('verify');
                     Route::post('/complete', [PhoneAuthController::class, 'complete'])->middleware('throttle:api-register-verify')->name('complete');
