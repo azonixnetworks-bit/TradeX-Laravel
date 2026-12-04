@@ -11,6 +11,7 @@ use App\Models\UserSocialAccount;
 use App\Services\Auth\Registration\RegistrationOtpDeliveryService;
 use App\Services\Auth\Social\SocialProviderVerifier;
 use App\Services\Auth\Social\SocialSessionService;
+use App\Services\Security\UserDeviceSecurityService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -24,6 +25,7 @@ class PhoneAuthService
         private readonly SocialSessionService $sessions,
         private readonly SocialProviderVerifier $socialProviders,
         private readonly TotpService $totp,
+        private readonly UserDeviceSecurityService $deviceSecurity,
     ) {}
 
     public function start(string $phone, string $countryCode): array
@@ -192,13 +194,24 @@ class PhoneAuthService
 
         RateLimiter::clear($lockoutKey);
 
-        return $this->sessions->issue($user, $device, $request, 'PHONE_PASSWORD_LOGIN_SUCCESS');
+        try {
+            return $this->sessions->issue($user, $device, $request, 'PHONE_PASSWORD_LOGIN_SUCCESS');
+        } catch (AuthApiException $exception) {
+            if ($exception->apiCode !== 'DEVICE_LIMIT_REACHED') {
+                throw $exception;
+            }
+
+            $installationHash = hash('sha256', strtolower(trim((string) $device['installation_id'])));
+
+            return $this->issueLoginChallenge($user, $installationHash);
+        }
     }
 
     public function verifyLogin(
         string $uuid,
         string $token,
         string $otp,
+        string $replacedDeviceUuid,
         array $device,
         Request $request,
     ): array {
@@ -216,7 +229,23 @@ class PhoneAuthService
         if ($challenge->expires_at->isPast() || $challenge->completed_at !== null) {
             throw new AuthApiException(401, 'PHONE_LOGIN_CHALLENGE_EXPIRED', 'The device verification code has expired.');
         }
-        if (! hash_equals($challenge->otp_hash, hash('sha256', $otp))) {
+        $user = User::query()->findOrFail($challenge->user_id);
+        $validCode = false;
+        if ($challenge->verification_method === 'TOTP') {
+            try {
+                $this->totp->consume($user, $otp);
+                $validCode = true;
+            } catch (AuthApiException $exception) {
+                if (! in_array($exception->apiCode, ['INVALID_TOTP', 'TOTP_REPLAYED'], true)) {
+                    throw $exception;
+                }
+            }
+        } else {
+            $validCode = filled($challenge->otp_hash)
+                && hash_equals((string) $challenge->otp_hash, hash('sha256', $otp));
+        }
+
+        if (! $validCode) {
             $attempts = $challenge->failed_attempts + 1;
             $updates = ['failed_attempts' => $attempts];
             if ($attempts >= 3) {
@@ -236,10 +265,31 @@ class PhoneAuthService
             throw new AuthApiException(403, 'ACCOUNT_NOT_ACTIVE', 'This account is not allowed to login.');
         }
 
+        $selectedDevice = $user->devices()
+            ->where('uuid', $replacedDeviceUuid)
+            ->where('device_slot', 'MOBILE')
+            ->where('is_active', true)
+            ->whereNull('revoked_at')
+            ->first();
+
+        if ($selectedDevice === null) {
+            throw new AuthApiException(422, 'REPLACEMENT_DEVICE_INVALID', 'Select an active mobile device to replace.');
+        }
+
+        $this->deviceSecurity->replaceDevice(
+            $user,
+            $replacedDeviceUuid,
+            $device,
+            'Replaced after verified mobile password login.',
+            $request->ip(),
+            $request->userAgent(),
+        );
+
         $challenge->forceFill(['verified_at' => now(), 'completed_at' => now()])->save();
 
         return $this->sessions->issue($user, $device, $request, 'PHONE_NEW_DEVICE_LOGIN_SUCCESS', [
-            'sms_verification' => true,
+            'device_replacement' => true,
+            'verification_method' => $challenge->verification_method,
         ]);
     }
 
@@ -303,6 +353,7 @@ class PhoneAuthService
 
         return [
             'verification_required' => true,
+            'device_replacement_required' => true,
             'challenge_id' => $challenge->uuid,
             'challenge_token' => $token,
             'phone' => $challenge->phone,
@@ -311,6 +362,7 @@ class PhoneAuthService
             'attempts_remaining' => 3,
             'sms_sends_remaining' => max(0, 3 - $challenge->send_count),
             'next_action' => 'VERIFY_NEW_DEVICE_SMS_OTP',
+            'devices' => $this->replaceableDevices($user),
         ];
     }
 
@@ -355,6 +407,7 @@ class PhoneAuthService
 
         return [
             'verification_required' => true,
+            'device_replacement_required' => true,
             'verification_method' => 'TOTP',
             'challenge_id' => $challenge->uuid,
             'challenge_token' => $token,
@@ -362,7 +415,28 @@ class PhoneAuthService
             'expires_at' => $challenge->expires_at->toISOString(),
             'attempts_remaining' => 3,
             'next_action' => 'VERIFY_NEW_DEVICE_TOTP',
+            'devices' => $this->replaceableDevices($user),
         ];
+    }
+
+    private function replaceableDevices(User $user): array
+    {
+        return $user->devices()
+            ->where('device_slot', 'MOBILE')
+            ->where('is_active', true)
+            ->whereNull('revoked_at')
+            ->orderByDesc('last_seen_at')
+            ->get()
+            ->map(fn ($device): array => [
+                'uuid' => $device->uuid,
+                'device_name' => $device->device_name,
+                'device_model' => $device->device_model,
+                'app_version' => $device->app_version,
+                'registered_at' => $device->registered_at?->toISOString(),
+                'last_seen_at' => $device->last_seen_at?->toISOString(),
+            ])
+            ->values()
+            ->all();
     }
 
     private function resolve(string $uuid, string $token): PhoneAuthChallenge

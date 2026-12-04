@@ -515,13 +515,14 @@ class UserDeviceSecurityService
     |
     | IMPORTANT:
     |
-    | Password + TOTP + Email OTP authorization must happen
+     | Password plus the configured strong verification must happen
     | BEFORE calling this method.
     |
     */
 
     public function replaceDevice(
         User $user,
+        string $replacedDeviceUuid,
         array $newDeviceData,
         string $reason,
         ?string $ipAddress = null,
@@ -552,6 +553,7 @@ class UserDeviceSecurityService
         return DB::transaction(
             function () use (
                 $user,
+                $replacedDeviceUuid,
                 $newDeviceData,
                 $platform,
                 $slot,
@@ -578,6 +580,10 @@ class UserDeviceSecurityService
                             $slot
                         )
                         ->where(
+                            'uuid',
+                            $replacedDeviceUuid
+                        )
+                        ->where(
                             'is_active',
                             true
                         )
@@ -585,7 +591,7 @@ class UserDeviceSecurityService
                             'revoked_at'
                         )
                         ->lockForUpdate()
-                        ->first();
+                        ->firstOrFail();
 
                 /*
                  * If exact same installation is already

@@ -95,6 +95,7 @@ class PhoneAuthController extends Controller
             'challenge_id' => ['required', 'uuid'],
             'challenge_token' => ['required', 'string', 'size:64'],
             'otp_code' => ['required', 'digits:6'],
+            'replace_device_uuid' => ['required', 'uuid'],
             'installation_id' => ['required', 'uuid'],
             'platform' => ['required', Rule::in([
                 UserDevice::PLATFORM_ANDROID,
@@ -116,6 +117,7 @@ class PhoneAuthController extends Controller
                 $data['challenge_id'],
                 $data['challenge_token'],
                 $data['otp_code'],
+                $data['replace_device_uuid'],
                 $data,
                 $request,
             ),

@@ -3,7 +3,9 @@
 namespace Tests\Feature\Api\Auth;
 
 use App\Models\PhoneAuthChallenge;
+use App\Models\PhoneLoginChallenge;
 use App\Models\User;
+use App\Models\UserDevice;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -95,6 +97,91 @@ class PhoneAuthFlowTest extends TestCase
             'installation_id' => '11111111-2222-4333-8444-555555555555',
             'platform' => 'ANDROID',
         ])->assertUnprocessable()->assertJsonValidationErrors(['password']);
+    }
+
+    public function test_full_mobile_slots_require_otp_and_allow_selected_device_replacement(): void
+    {
+        config()->set('tradex_registration.delivery.whatsapp_driver', 'log');
+        config()->set('tradex_mobile_security.customer_devices.mobile_active_limit', 2);
+
+        $user = User::factory()->create([
+            'password' => 'StrongPass123!',
+            'whatsapp_number' => '+94771234567',
+            'whatsapp_verified_at' => now(),
+            'status' => 'ACTIVE',
+        ]);
+
+        $older = $user->devices()->create([
+            'uuid' => '11111111-1111-4111-8111-111111111111',
+            'device_slot' => UserDevice::SLOT_MOBILE,
+            'platform' => UserDevice::PLATFORM_ANDROID,
+            'device_name' => 'Old phone',
+            'device_model' => 'OLD-1',
+            'app_version' => '1.0.0+2009',
+            'installation_id_hash' => hash('sha256', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
+            'is_trusted' => true,
+            'is_active' => true,
+            'registered_at' => now()->subMonth(),
+            'last_seen_at' => now()->subWeek(),
+        ]);
+        $current = $user->devices()->create([
+            'uuid' => '22222222-2222-4222-8222-222222222222',
+            'device_slot' => UserDevice::SLOT_MOBILE,
+            'platform' => UserDevice::PLATFORM_ANDROID,
+            'device_name' => 'Current phone',
+            'device_model' => 'CURRENT-1',
+            'app_version' => '1.0.0+2011',
+            'installation_id_hash' => hash('sha256', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'),
+            'is_trusted' => true,
+            'is_active' => true,
+            'registered_at' => now()->subDay(),
+            'last_seen_at' => now(),
+        ]);
+
+        $newInstallation = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+        $payload = [
+            'phone' => $user->whatsapp_number,
+            'password' => 'StrongPass123!',
+            'installation_id' => $newInstallation,
+            'platform' => UserDevice::PLATFORM_ANDROID,
+            'device_name' => 'Replacement phone',
+            'device_model' => 'NEW-1',
+            'app_version' => '1.0.0+2012',
+        ];
+
+        $login = $this->postJson('/api/v1/auth/phone/login', $payload)
+            ->assertOk()
+            ->assertJsonPath('data.device_replacement_required', true)
+            ->assertJsonPath('data.verification_method', 'SMS')
+            ->assertJsonCount(2, 'data.devices');
+
+        $challenge = PhoneLoginChallenge::query()
+            ->where('uuid', $login->json('data.challenge_id'))
+            ->firstOrFail();
+        $challenge->forceFill(['otp_hash' => hash('sha256', '123456')])->save();
+
+        $verified = $this->postJson('/api/v1/auth/phone/login/verify', [
+            'challenge_id' => $challenge->uuid,
+            'challenge_token' => $login->json('data.challenge_token'),
+            'otp_code' => '123456',
+            'replace_device_uuid' => $older->uuid,
+            'installation_id' => $newInstallation,
+            'platform' => UserDevice::PLATFORM_ANDROID,
+            'device_name' => 'Replacement phone',
+            'device_model' => 'NEW-1',
+            'app_version' => '1.0.0+2012',
+        ])->assertOk()->assertJsonStructure(['data' => ['access_token', 'refresh_token']]);
+
+        $this->assertNotEmpty($verified->json('data.access_token'));
+        $this->assertNotNull($older->fresh()->revoked_at);
+        $this->assertFalse($older->fresh()->is_active);
+        $this->assertTrue($current->fresh()->is_active);
+        $this->assertDatabaseHas('user_devices', [
+            'user_id' => $user->getKey(),
+            'installation_id_hash' => hash('sha256', $newInstallation),
+            'is_active' => true,
+            'is_trusted' => true,
+        ]);
     }
 
     public function test_existing_passwordless_mobile_user_can_enrol_password_after_otp(): void
