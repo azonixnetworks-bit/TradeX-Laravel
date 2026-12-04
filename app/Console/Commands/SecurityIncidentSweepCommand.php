@@ -9,6 +9,7 @@ use Illuminate\Console\Command;
 class SecurityIncidentSweepCommand extends Command
 {
     protected $signature = 'tradex:security:incidents {--hours=24}';
+
     protected $description = 'Create idempotent security incidents from sanitized audit events.';
 
     public function handle(): int
@@ -34,6 +35,15 @@ class SecurityIncidentSweepCommand extends Command
             'DEVICE_REPLACED' => ['HIGH', 'Customer trusted device replaced'],
             'PROFILE_REMOTE_DEVICE_REVOKED' => ['HIGH', 'Customer device remotely revoked'],
             'USER_STATUS_CHANGED' => ['HIGH', 'Customer account status changed'],
+            'PAYMENT_RECEIVING_ACCOUNT_CREATED' => ['CRITICAL', 'Payment receiving account created'],
+            'PAYMENT_RECEIVING_ACCOUNT_UPDATED' => ['CRITICAL', 'Payment receiving account changed'],
+            'SYSTEM_SETTINGS_UPDATED' => ['CRITICAL', 'System settings changed'],
+            'ADMIN_ACCOUNT_ROLES_CHANGED' => ['CRITICAL', 'Administrator role assignments changed'],
+            'ADMIN_ROLE_CREATED' => ['CRITICAL', 'Administrator role created'],
+            'ADMIN_ROLE_UPDATED' => ['CRITICAL', 'Administrator role settings changed'],
+            'ADMIN_ROLE_ENABLED' => ['CRITICAL', 'Administrator role enabled'],
+            'ADMIN_ROLE_DISABLED' => ['CRITICAL', 'Administrator role disabled'],
+            'ADMIN_ROLE_PERMISSIONS_CHANGED' => ['CRITICAL', 'Administrator role permissions changed'],
         ];
         $created = 0;
 
@@ -60,6 +70,7 @@ class SecurityIncidentSweepCommand extends Command
             });
 
         $this->info("Security incident sweep complete: {$created} created.");
+
         return self::SUCCESS;
     }
 }
