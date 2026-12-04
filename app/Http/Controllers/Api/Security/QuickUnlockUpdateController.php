@@ -42,7 +42,9 @@ class QuickUnlockUpdateController extends Controller
                 $device,
                 (bool) $data['enabled'],
                 $data['method'] ?? null,
-                (string) $data['totp_code'],
+                isset($data['totp_code'])
+                    ? (string) $data['totp_code']
+                    : null,
                 $data['credential_id'] ?? null,
                 $data['credential_algorithm'] ?? null,
                 $data['credential_public_key'] ?? null,

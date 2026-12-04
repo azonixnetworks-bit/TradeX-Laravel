@@ -71,6 +71,10 @@ class QuickUnlockService
             'credential_id' => $trustMatches
                     ? $setting->credential_id
                     : null,
+
+            'requires_totp_for_changes' => $setting !== null,
+
+            'totp_confirmed' => $user->hasConfirmedTotp(),
         ];
     }
 
@@ -79,7 +83,7 @@ class QuickUnlockService
         UserDevice $device,
         bool $enabled,
         ?string $method,
-        string $totpCode,
+        ?string $totpCode,
         ?string $credentialId,
         ?string $credentialAlgorithm,
         ?string $credentialPublicKey,
@@ -134,11 +138,6 @@ class QuickUnlockService
                     );
                 }
 
-                $this->totp->consume(
-                    $lockedUser,
-                    $totpCode
-                );
-
                 $setting =
                     UserDeviceQuickUnlockSetting::query()
                         ->where(
@@ -147,6 +146,35 @@ class QuickUnlockService
                         )
                         ->lockForUpdate()
                         ->first();
+
+                /*
+                 * A user may enrol Quick Unlock once without first setting up
+                 * an authenticator. Every later add/change/remove operation is
+                 * protected by a fresh TOTP code. A previously disabled record
+                 * still counts as an existing configuration.
+                 */
+                if ($setting !== null) {
+                    if (! $lockedUser->hasConfirmedTotp()) {
+                        throw new AuthApiException(
+                            409,
+                            'QUICK_UNLOCK_TOTP_SETUP_REQUIRED',
+                            'Set up your authenticator before changing Quick Unlock.'
+                        );
+                    }
+
+                    if ($totpCode === null || $totpCode === '') {
+                        throw new AuthApiException(
+                            422,
+                            'QUICK_UNLOCK_TOTP_REQUIRED',
+                            'Enter your current authenticator code to change Quick Unlock.'
+                        );
+                    }
+
+                    $this->totp->consume(
+                        $lockedUser,
+                        $totpCode
+                    );
+                }
 
                 if ($setting === null) {
                     $setting =

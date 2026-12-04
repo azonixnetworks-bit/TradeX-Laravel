@@ -59,18 +59,10 @@ class QuickUnlockApiTest extends TestCase
             );
     }
 
-    public function test_user_can_enable_pin_quick_unlock_with_fresh_totp(): void
+    public function test_user_can_enable_pin_quick_unlock_for_the_first_time_without_totp(): void
     {
         $user = $this->createApiUser();
         $token = $this->issueBoundToken($user);
-        $user->refresh();
-
-        $totp = app(
-            TotpService::class
-        )->codeAt(
-            (string) $user->totp_secret,
-            time()
-        );
         $credential = $this->createQuickUnlockCredential();
 
         $response = $this->withToken($token)
@@ -79,7 +71,6 @@ class QuickUnlockApiTest extends TestCase
                 [
                     'enabled' => true,
                     'method' => 'pin',
-                    'totp_code' => $totp,
                     'credential_id' => $credential['id'],
                     'credential_algorithm' => $credential['algorithm'],
                     'credential_public_key' => $credential['public_key'],
@@ -135,6 +126,67 @@ class QuickUnlockApiTest extends TestCase
                 'target_id' => $device->getKey(),
             ]
         );
+    }
+
+    public function test_changing_existing_quick_unlock_requires_totp_setup_when_missing(): void
+    {
+        $user = $this->createApiUser();
+        $user->forceFill([
+            'totp_secret' => null,
+            'totp_confirmed_at' => null,
+            'totp_last_used_step' => null,
+        ])->save();
+        $token = $this->issueBoundToken($user);
+        $device = $user->devices()->firstOrFail();
+
+        UserDeviceQuickUnlockSetting::query()->create([
+            'user_device_id' => $device->getKey(),
+            'enabled' => true,
+            'method' => UserDeviceQuickUnlockSetting::METHOD_PIN,
+            'trusted_at_snapshot' => $device->trusted_at,
+            'enrolled_at' => now(),
+        ]);
+
+        $credential = $this->createQuickUnlockCredential();
+
+        $this->withToken($token)
+            ->patchJson('/api/v1/security/quick-unlock', [
+                'enabled' => true,
+                'method' => 'BIOMETRIC',
+                'credential_id' => $credential['id'],
+                'credential_algorithm' => $credential['algorithm'],
+                'credential_public_key' => $credential['public_key'],
+            ])
+            ->assertStatus(409)
+            ->assertJsonPath('error.code', 'QUICK_UNLOCK_TOTP_SETUP_REQUIRED');
+    }
+
+    public function test_changing_existing_quick_unlock_requires_a_fresh_totp_code(): void
+    {
+        $user = $this->createApiUser();
+        $token = $this->issueBoundToken($user);
+        $device = $user->devices()->firstOrFail();
+
+        UserDeviceQuickUnlockSetting::query()->create([
+            'user_device_id' => $device->getKey(),
+            'enabled' => true,
+            'method' => UserDeviceQuickUnlockSetting::METHOD_PIN,
+            'trusted_at_snapshot' => $device->trusted_at,
+            'enrolled_at' => now(),
+        ]);
+
+        $credential = $this->createQuickUnlockCredential();
+
+        $this->withToken($token)
+            ->patchJson('/api/v1/security/quick-unlock', [
+                'enabled' => true,
+                'method' => 'BIOMETRIC',
+                'credential_id' => $credential['id'],
+                'credential_algorithm' => $credential['algorithm'],
+                'credential_public_key' => $credential['public_key'],
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('error.code', 'QUICK_UNLOCK_TOTP_REQUIRED');
     }
 
     public function test_user_can_enable_fingerprint_and_passcode_together(): void

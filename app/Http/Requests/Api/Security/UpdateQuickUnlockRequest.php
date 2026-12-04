@@ -33,7 +33,7 @@ class UpdateQuickUnlockRequest extends FormRequest
             ],
 
             'totp_code' => [
-                'required',
+                'nullable',
                 'digits:6',
             ],
 
