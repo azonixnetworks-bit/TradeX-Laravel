@@ -46,6 +46,8 @@ class SecurityIncidentSweepCommand extends Command
             'ADMIN_ROLE_PERMISSIONS_CHANGED' => ['CRITICAL', 'Administrator role permissions changed'],
             'REFERRAL_CODE_PROBING' => ['CRITICAL', 'Multiple invalid referral codes probed'],
             'PAYMENT_ABUSE_ATTEMPT' => ['CRITICAL', 'Repeated rejected payment requests detected'],
+            'USER_NEW_COUNTRY_LOGIN' => ['CRITICAL', 'Customer signed in from a new country'],
+            'ADMIN_NEW_COUNTRY_LOGIN' => ['CRITICAL', 'Administrator signed in from a new country'],
         ];
         $created = 0;
 
