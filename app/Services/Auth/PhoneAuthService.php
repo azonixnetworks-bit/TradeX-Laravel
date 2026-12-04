@@ -7,7 +7,6 @@ use App\Models\AuditLog;
 use App\Models\PhoneAuthChallenge;
 use App\Models\PhoneLoginChallenge;
 use App\Models\User;
-use App\Models\UserDevice;
 use App\Models\UserSocialAccount;
 use App\Services\Auth\Registration\RegistrationOtpDeliveryService;
 use App\Services\Auth\Social\SocialProviderVerifier;
@@ -192,19 +191,6 @@ class PhoneAuthService
         }
 
         RateLimiter::clear($lockoutKey);
-
-        $installationHash = hash('sha256', strtolower(trim((string) $device['installation_id'])));
-        $trustedDevice = UserDevice::query()
-            ->where('user_id', $user->getKey())
-            ->where('installation_id_hash', $installationHash)
-            ->where('is_trusted', true)
-            ->where('is_active', true)
-            ->whereNull('revoked_at')
-            ->exists();
-
-        if (! $trustedDevice) {
-            return $this->issueLoginChallenge($user, $installationHash);
-        }
 
         return $this->sessions->issue($user, $device, $request, 'PHONE_PASSWORD_LOGIN_SUCCESS');
     }
