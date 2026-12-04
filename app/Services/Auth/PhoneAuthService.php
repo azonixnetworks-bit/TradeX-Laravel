@@ -5,7 +5,9 @@ namespace App\Services\Auth;
 use App\Exceptions\AuthApiException;
 use App\Models\AuditLog;
 use App\Models\PhoneAuthChallenge;
+use App\Models\PhoneLoginChallenge;
 use App\Models\User;
+use App\Models\UserDevice;
 use App\Models\UserSocialAccount;
 use App\Services\Auth\Registration\RegistrationOtpDeliveryService;
 use App\Services\Auth\Social\SocialProviderVerifier;
@@ -22,6 +24,7 @@ class PhoneAuthService
         private readonly RegistrationOtpDeliveryService $delivery,
         private readonly SocialSessionService $sessions,
         private readonly SocialProviderVerifier $socialProviders,
+        private readonly TotpService $totp,
     ) {}
 
     public function start(string $phone, string $countryCode): array
@@ -62,7 +65,23 @@ class PhoneAuthService
         if ($challenge->failed_attempts >= 5) {
             throw new AuthApiException(429, 'OTP_ATTEMPTS_EXCEEDED', 'Request a new mobile verification code.');
         }
-        if (! hash_equals($challenge->otp_hash, hash('sha256', $otp))) {
+        $user = User::query()->findOrFail($challenge->user_id);
+        $validCode = false;
+        if ($challenge->verification_method === 'TOTP') {
+            try {
+                $this->totp->consume($user, $otp);
+                $validCode = true;
+            } catch (AuthApiException $exception) {
+                if (! in_array($exception->apiCode, ['INVALID_TOTP', 'TOTP_REPLAYED'], true)) {
+                    throw $exception;
+                }
+            }
+        } else {
+            $validCode = filled($challenge->otp_hash)
+                && hash_equals((string) $challenge->otp_hash, hash('sha256', $otp));
+        }
+
+        if (! $validCode) {
             $challenge->increment('failed_attempts');
             throw new AuthApiException(422, 'INVALID_MOBILE_OTP', 'The mobile verification code is invalid or expired.');
         }
@@ -174,7 +193,190 @@ class PhoneAuthService
 
         RateLimiter::clear($lockoutKey);
 
+        $installationHash = hash('sha256', strtolower(trim((string) $device['installation_id'])));
+        $trustedDevice = UserDevice::query()
+            ->where('user_id', $user->getKey())
+            ->where('installation_id_hash', $installationHash)
+            ->where('is_trusted', true)
+            ->where('is_active', true)
+            ->whereNull('revoked_at')
+            ->exists();
+
+        if (! $trustedDevice) {
+            return $this->issueLoginChallenge($user, $installationHash);
+        }
+
         return $this->sessions->issue($user, $device, $request, 'PHONE_PASSWORD_LOGIN_SUCCESS');
+    }
+
+    public function verifyLogin(
+        string $uuid,
+        string $token,
+        string $otp,
+        array $device,
+        Request $request,
+    ): array {
+        $challenge = PhoneLoginChallenge::query()->where('uuid', $uuid)->first();
+        $installationHash = hash('sha256', strtolower(trim((string) $device['installation_id'])));
+
+        if (! $challenge instanceof PhoneLoginChallenge
+            || ! hash_equals($challenge->token_hash, hash('sha256', $token))
+            || ! hash_equals($challenge->installation_id_hash, $installationHash)) {
+            throw new AuthApiException(401, 'PHONE_LOGIN_CHALLENGE_INVALID', 'The device verification session is invalid.');
+        }
+        if ($challenge->locked_until?->isFuture()) {
+            throw new AuthApiException(429, 'PHONE_LOGIN_LOCKED', 'Too many attempts. Try again after '.$challenge->locked_until->toIso8601String().'.');
+        }
+        if ($challenge->expires_at->isPast() || $challenge->completed_at !== null) {
+            throw new AuthApiException(401, 'PHONE_LOGIN_CHALLENGE_EXPIRED', 'The device verification code has expired.');
+        }
+        if (! hash_equals($challenge->otp_hash, hash('sha256', $otp))) {
+            $attempts = $challenge->failed_attempts + 1;
+            $updates = ['failed_attempts' => $attempts];
+            if ($attempts >= 3) {
+                $updates['locked_until'] = now()->addHours(36);
+            }
+            $challenge->forceFill($updates)->save();
+            throw new AuthApiException(
+                $attempts >= 3 ? 429 : 422,
+                $attempts >= 3 ? 'PHONE_LOGIN_LOCKED' : 'INVALID_MOBILE_OTP',
+                $attempts >= 3
+                    ? 'Too many attempts. Try again after '.$challenge->fresh()->locked_until->toIso8601String().'.'
+                    : 'The mobile verification code is invalid. '.(3 - $attempts).' attempts remaining.',
+            );
+        }
+
+        if (! $user->canLogin()) {
+            throw new AuthApiException(403, 'ACCOUNT_NOT_ACTIVE', 'This account is not allowed to login.');
+        }
+
+        $challenge->forceFill(['verified_at' => now(), 'completed_at' => now()])->save();
+
+        return $this->sessions->issue($user, $device, $request, 'PHONE_NEW_DEVICE_LOGIN_SUCCESS', [
+            'sms_verification' => true,
+        ]);
+    }
+
+    private function issueLoginChallenge(User $user, string $installationHash): array
+    {
+        if ($user->hasConfirmedTotp()) {
+            return $this->issueTotpLoginChallenge($user, $installationHash);
+        }
+
+        $challenge = PhoneLoginChallenge::query()
+            ->where('user_id', $user->getKey())
+            ->where('installation_id_hash', $installationHash)
+            ->latest('id')
+            ->first();
+
+        if ($challenge instanceof PhoneLoginChallenge && $challenge->locked_until?->isFuture()) {
+            throw new AuthApiException(429, 'PHONE_LOGIN_LOCKED', 'SMS verification is locked until '.$challenge->locked_until->toIso8601String().'.');
+        }
+
+        $windowExpired = ! $challenge instanceof PhoneLoginChallenge
+            || $challenge->window_started_at->lte(now()->subHours(36));
+        if ($windowExpired) {
+            $challenge = null;
+        } elseif ($challenge->last_sent_at->gt(now()->subSeconds(60))) {
+            throw new AuthApiException(429, 'OTP_RESEND_COOLDOWN', 'Wait 60 seconds before requesting another code.');
+        } elseif ($challenge->send_count >= 3) {
+            $challenge->forceFill(['locked_until' => $challenge->window_started_at->copy()->addHours(36)])->save();
+            throw new AuthApiException(429, 'PHONE_LOGIN_LOCKED', 'SMS verification is locked until '.$challenge->locked_until->toIso8601String().'.');
+        }
+
+        $code = (string) random_int(100000, 999999);
+        $token = Str::random(64);
+        $now = now();
+        if (! $challenge instanceof PhoneLoginChallenge) {
+            $challenge = PhoneLoginChallenge::query()->create([
+                'uuid' => (string) Str::uuid(),
+                'user_id' => $user->getKey(),
+                'phone' => $user->whatsapp_number,
+                'installation_id_hash' => $installationHash,
+                'token_hash' => hash('sha256', $token),
+                'otp_hash' => hash('sha256', $code),
+                'send_count' => 1,
+                'window_started_at' => $now,
+                'last_sent_at' => $now,
+                'expires_at' => $now->copy()->addMinutes(10),
+            ]);
+        } else {
+            $challenge->forceFill([
+                'uuid' => (string) Str::uuid(),
+                'token_hash' => hash('sha256', $token),
+                'otp_hash' => hash('sha256', $code),
+                'send_count' => $challenge->send_count + 1,
+                'last_sent_at' => $now,
+                'expires_at' => $now->copy()->addMinutes(10),
+                'verified_at' => null,
+                'completed_at' => null,
+            ])->save();
+        }
+
+        $this->delivery->sendWhatsApp((string) $user->whatsapp_number, $code);
+
+        return [
+            'verification_required' => true,
+            'challenge_id' => $challenge->uuid,
+            'challenge_token' => $token,
+            'phone' => $challenge->phone,
+            'verification_method' => 'SMS',
+            'expires_at' => $challenge->expires_at->toISOString(),
+            'attempts_remaining' => 3,
+            'sms_sends_remaining' => max(0, 3 - $challenge->send_count),
+            'next_action' => 'VERIFY_NEW_DEVICE_SMS_OTP',
+        ];
+    }
+
+    private function issueTotpLoginChallenge(User $user, string $installationHash): array
+    {
+        $active = PhoneLoginChallenge::query()
+            ->where('user_id', $user->getKey())
+            ->where('installation_id_hash', $installationHash)
+            ->where('verification_method', 'TOTP')
+            ->latest('id')
+            ->first();
+
+        if ($active instanceof PhoneLoginChallenge && $active->locked_until?->isFuture()) {
+            throw new AuthApiException(429, 'PHONE_LOGIN_LOCKED', 'Device verification is locked until '.$active->locked_until->toIso8601String().'.');
+        }
+
+        $token = Str::random(64);
+        $now = now();
+        if ($active instanceof PhoneLoginChallenge
+            && $active->window_started_at->gt($now->copy()->subHours(36))) {
+            $active->forceFill([
+                'uuid' => (string) Str::uuid(),
+                'token_hash' => hash('sha256', $token),
+                'expires_at' => $now->copy()->addMinutes(10),
+            ])->save();
+            $challenge = $active;
+        } else {
+            $challenge = PhoneLoginChallenge::query()->create([
+                'uuid' => (string) Str::uuid(),
+                'user_id' => $user->getKey(),
+                'phone' => $user->whatsapp_number,
+                'verification_method' => 'TOTP',
+                'installation_id_hash' => $installationHash,
+                'token_hash' => hash('sha256', $token),
+                'otp_hash' => null,
+                'send_count' => 0,
+                'window_started_at' => $now,
+                'last_sent_at' => $now,
+                'expires_at' => $now->copy()->addMinutes(10),
+            ]);
+        }
+
+        return [
+            'verification_required' => true,
+            'verification_method' => 'TOTP',
+            'challenge_id' => $challenge->uuid,
+            'challenge_token' => $token,
+            'phone' => $challenge->phone,
+            'expires_at' => $challenge->expires_at->toISOString(),
+            'attempts_remaining' => 3,
+            'next_action' => 'VERIFY_NEW_DEVICE_TOTP',
+        ];
     }
 
     private function resolve(string $uuid, string $token): PhoneAuthChallenge

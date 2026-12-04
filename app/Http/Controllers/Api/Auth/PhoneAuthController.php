@@ -88,4 +88,37 @@ class PhoneAuthController extends Controller
             'data' => $service->login($data['phone'], $data['password'], $data, $request),
         ]);
     }
+
+    public function verifyLogin(Request $request, PhoneAuthService $service): JsonResponse
+    {
+        $data = $request->validate([
+            'challenge_id' => ['required', 'uuid'],
+            'challenge_token' => ['required', 'string', 'size:64'],
+            'otp_code' => ['required', 'digits:6'],
+            'installation_id' => ['required', 'uuid'],
+            'platform' => ['required', Rule::in([
+                UserDevice::PLATFORM_ANDROID,
+                UserDevice::PLATFORM_IOS,
+                UserDevice::PLATFORM_WINDOWS,
+                UserDevice::PLATFORM_MACOS,
+                UserDevice::PLATFORM_WEB,
+            ])],
+            'device_name' => ['nullable', 'string', 'max:150'],
+            'device_model' => ['nullable', 'string', 'max:150'],
+            'os_version' => ['nullable', 'string', 'max:100'],
+            'app_version' => ['nullable', 'string', 'max:50'],
+            'device_public_key' => ['nullable', 'string', 'max:10000'],
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'data' => $service->verifyLogin(
+                $data['challenge_id'],
+                $data['challenge_token'],
+                $data['otp_code'],
+                $data,
+                $request,
+            ),
+        ]);
+    }
 }
