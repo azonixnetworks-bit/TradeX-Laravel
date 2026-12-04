@@ -70,6 +70,19 @@ trait CreatesPasswordRecoveryFlow
             ->assertOk()
             ->assertJsonPath(
                 'data.next_action',
+                'VERIFY_WHATSAPP_OTP'
+            );
+
+        $this->postJson(
+            '/api/v1/auth/password-recovery/whatsapp/verify',
+            [
+                ...$base,
+                'otp_code' => $this->passwordRecoveryOtp,
+            ]
+        )
+            ->assertOk()
+            ->assertJsonPath(
+                'data.next_action',
                 'RESET_PASSWORD'
             )
             ->assertJsonPath(

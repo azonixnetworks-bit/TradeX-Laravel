@@ -82,9 +82,19 @@ class PasswordRecoverySession extends Model
 
     public function isReadyForResetLink(): bool
     {
+        $user = $this->user;
+        $requiresEmail = $user !== null
+            && filled($user->email)
+            && $user->email_verified_at !== null;
+        $requiresWhatsapp = $user !== null
+            && filled($user->whatsapp_number)
+            && $user->whatsapp_verified_at !== null;
+
         return match ($this->start_channel) {
-            PasswordRecoveryOtpChallenge::CHANNEL_EMAIL => $this->email_verified_at !== null,
-            PasswordRecoveryOtpChallenge::CHANNEL_WHATSAPP => $this->whatsapp_verified_at !== null,
+            PasswordRecoveryOtpChallenge::CHANNEL_EMAIL => $this->email_verified_at !== null
+                && (! $requiresWhatsapp || $this->whatsapp_verified_at !== null),
+            PasswordRecoveryOtpChallenge::CHANNEL_WHATSAPP => $this->whatsapp_verified_at !== null
+                && (! $requiresEmail || $this->email_verified_at !== null),
             default => false,
         };
     }

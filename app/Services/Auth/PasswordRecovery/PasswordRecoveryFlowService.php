@@ -30,7 +30,10 @@ class PasswordRecoveryFlowService
             $recoveryToken
         );
 
-        if ($session->start_channel !== PasswordRecoveryOtpChallenge::CHANNEL_EMAIL) {
+        if (
+            $session->start_channel !== PasswordRecoveryOtpChallenge::CHANNEL_EMAIL
+            && $session->whatsapp_verified_at === null
+        ) {
             throw new AuthApiException(
                 409,
                 'PASSWORD_RECOVERY_CHANNEL_INVALID',
@@ -52,7 +55,22 @@ class PasswordRecoveryFlowService
 
         $session->refresh();
 
-        $resetToken = $this->resetTokens->issueToken($session->fresh('user'));
+        $freshSession = $session->fresh('user');
+        $requiresWhatsapp = $freshSession->start_channel === PasswordRecoveryOtpChallenge::CHANNEL_EMAIL
+            && filled($freshSession->user?->whatsapp_number)
+            && $freshSession->user?->whatsapp_verified_at !== null;
+
+        if ($requiresWhatsapp && $freshSession->whatsapp_verified_at === null) {
+            $this->otp->issue(
+                $freshSession,
+                PasswordRecoveryOtpChallenge::CHANNEL_WHATSAPP,
+                false
+            );
+        }
+
+        $resetToken = $requiresWhatsapp
+            ? null
+            : $this->resetTokens->issueToken($freshSession);
 
         $this->audit(
             $session->user,
@@ -64,7 +82,7 @@ class PasswordRecoveryFlowService
         return [
             'email_verified' => true,
             'reset_token' => $resetToken,
-            'next_action' => 'RESET_PASSWORD',
+            'next_action' => $requiresWhatsapp ? 'VERIFY_WHATSAPP_OTP' : 'RESET_PASSWORD',
         ];
     }
 
@@ -120,7 +138,10 @@ class PasswordRecoveryFlowService
             $recoveryToken
         );
 
-        if ($session->start_channel !== PasswordRecoveryOtpChallenge::CHANNEL_WHATSAPP) {
+        if (
+            $session->start_channel !== PasswordRecoveryOtpChallenge::CHANNEL_WHATSAPP
+            && $session->email_verified_at === null
+        ) {
             throw new AuthApiException(
                 409,
                 'PASSWORD_RECOVERY_CHANNEL_INVALID',
@@ -142,7 +163,22 @@ class PasswordRecoveryFlowService
 
         $session->refresh();
 
-        $resetToken = $this->resetTokens->issueToken($session->fresh('user'));
+        $freshSession = $session->fresh('user');
+        $requiresEmail = $freshSession->start_channel === PasswordRecoveryOtpChallenge::CHANNEL_WHATSAPP
+            && filled($freshSession->user?->email)
+            && $freshSession->user?->email_verified_at !== null;
+
+        if ($requiresEmail && $freshSession->email_verified_at === null) {
+            $this->otp->issue(
+                $freshSession,
+                PasswordRecoveryOtpChallenge::CHANNEL_EMAIL,
+                false
+            );
+        }
+
+        $resetToken = $requiresEmail
+            ? null
+            : $this->resetTokens->issueToken($freshSession);
 
         $this->audit(
             $session->user,
@@ -154,7 +190,7 @@ class PasswordRecoveryFlowService
         return [
             'whatsapp_verified' => true,
             'reset_token' => $resetToken,
-            'next_action' => 'RESET_PASSWORD',
+            'next_action' => $requiresEmail ? 'VERIFY_EMAIL_OTP' : 'RESET_PASSWORD',
         ];
     }
 
