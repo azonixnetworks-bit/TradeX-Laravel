@@ -35,6 +35,59 @@
     <div class="user-stat-card"><span>Release</span><strong>{{ basename($status['server']['application']['release'] ?? '') ?: '—' }}</strong></div>
 </div>
 
+@if($canManage)
+<section class="panel users-panel" style="margin-top:18px;">
+    <div class="panel-header">
+        <div>
+            <div class="panel-eyebrow">TOTP-PROTECTED OPERATION</div>
+            <h2>Create Verified Backup</h2>
+        </div>
+        <div class="panel-count">Restore is not available from the admin UI</div>
+    </div>
+    <div style="padding:20px;max-width:720px;">
+        <p style="margin:0 0 16px;">
+            Queue a database and uploaded-files backup through the restricted server workflow.
+            A fresh authenticator code is required and can only be used once.
+        </p>
+
+        <form method="POST" action="{{ route('admin.security.backups.create') }}" autocomplete="off">
+            @csrf
+            <div style="display:grid;gap:14px;">
+                <label>
+                    <span style="display:block;margin-bottom:6px;font-weight:700;">Authenticator code</span>
+                    <input
+                        type="text"
+                        name="totp_code"
+                        value=""
+                        inputmode="numeric"
+                        pattern="[0-9]{6}"
+                        maxlength="6"
+                        autocomplete="one-time-code"
+                        required
+                        style="max-width:240px;"
+                    >
+                    @error('totp_code')
+                        <span style="display:block;color:#dc2626;margin-top:6px;">{{ $message }}</span>
+                    @enderror
+                </label>
+
+                <label style="display:flex;align-items:flex-start;gap:10px;">
+                    <input type="checkbox" name="confirmation" value="1" required style="margin-top:4px;">
+                    <span>I confirm that I want to create a new verified backup now.</span>
+                </label>
+                @error('confirmation')
+                    <span style="display:block;color:#dc2626;">{{ $message }}</span>
+                @enderror
+
+                <div>
+                    <button class="primary-btn" type="submit">Verify TOTP &amp; Create Backup</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</section>
+@endif
+
 <section class="panel users-panel" style="margin-top:18px;">
     <div class="panel-header">
         <div><div class="panel-eyebrow">READ-ONLY CHECKS</div><h2>Operational Security</h2></div>

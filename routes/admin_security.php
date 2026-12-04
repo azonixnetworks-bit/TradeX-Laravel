@@ -31,6 +31,13 @@ Route::prefix('admin/security')
             ->name('server-status');
 
         Route::post(
+            '/server-status/backups',
+            [ServerStatusController::class, 'createBackup']
+        )
+            ->middleware('throttle:2,10')
+            ->name('backups.create');
+
+        Route::post(
             '/incidents/{incident}/resolve',
             [ServerStatusController::class, 'resolve']
         )
