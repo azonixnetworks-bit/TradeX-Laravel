@@ -44,6 +44,8 @@ class SecurityIncidentSweepCommand extends Command
             'ADMIN_ROLE_ENABLED' => ['CRITICAL', 'Administrator role enabled'],
             'ADMIN_ROLE_DISABLED' => ['CRITICAL', 'Administrator role disabled'],
             'ADMIN_ROLE_PERMISSIONS_CHANGED' => ['CRITICAL', 'Administrator role permissions changed'],
+            'REFERRAL_CODE_PROBING' => ['CRITICAL', 'Multiple invalid referral codes probed'],
+            'PAYMENT_ABUSE_ATTEMPT' => ['CRITICAL', 'Repeated rejected payment requests detected'],
         ];
         $created = 0;
 
