@@ -8,8 +8,8 @@ use App\Models\BankDeposit;
 use App\Models\CryptoDeposit;
 use App\Models\PaymentOrder;
 use App\Models\PaymentReceivingAccount;
-use App\Models\User;
 use App\Models\UsdtDeposit;
+use App\Models\User;
 use App\Services\Products\ProductCatalogService;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -26,10 +26,8 @@ class PreparedManualPaymentService
         private readonly PaymentApiPresenter $presenter,
         private readonly PaymentMoney $money,
         private readonly ScaledDecimal $decimal,
-        private readonly ProductCatalogService $products
-        , private readonly PaymentMethodService $methods
-    ) {
-    }
+        private readonly ProductCatalogService $products, private readonly PaymentMethodService $methods
+    ) {}
 
     public function prepare(
         User $user,
@@ -98,8 +96,9 @@ class PreparedManualPaymentService
                 function () use (
                     $user,
                     $account,
-                    $product,
                     $provider,
+                    $quotedMinor,
+                    $quotedCurrency,
                     $idempotencyHash,
                     $request,
                     &$copiedQr
@@ -129,18 +128,13 @@ class PreparedManualPaymentService
                     $order = PaymentOrder::query()->create([
                         'user_id' => $user->getKey(),
                         'receiving_account_id' => $account->getKey(),
-                        'product_code' =>
-                            PaymentOrder::PRODUCT_EDUCATION_PREMIUM,
+                        'product_code' => PaymentOrder::PRODUCT_EDUCATION_PREMIUM,
                         'provider' => $provider,
-                        'country_code' =>
-                            strtoupper((string) $user->country_code),
-                        'currency' =>
-                            $quotedCurrency,
+                        'country_code' => strtoupper((string) $user->country_code),
+                        'currency' => $quotedCurrency,
                         'amount_minor' => $quotedMinor,
-                        'status' =>
-                            PaymentOrder::STATUS_AWAITING_USER_ACTION,
-                        'client_idempotency_key_hash' =>
-                            $idempotencyHash,
+                        'status' => PaymentOrder::STATUS_AWAITING_USER_ACTION,
+                        'client_idempotency_key_hash' => $idempotencyHash,
                         'manual_reference' => $reference,
                         'receiving_account_snapshot' => $snapshot,
                         'expires_at' => now()->addMinutes(
@@ -186,8 +180,7 @@ class PreparedManualPaymentService
                             'receiving_account_uuid' => $account->uuid,
                             'receiving_type' => $account->type,
                             'currency' => $order->currency,
-                            'amount_minor' =>
-                                (int) $order->amount_minor,
+                            'amount_minor' => (int) $order->amount_minor,
                             'status' => $order->status,
                         ],
                         ipAddress: $request->ip(),
@@ -286,10 +279,8 @@ class PreparedManualPaymentService
                     BankDeposit::query()->create([
                         'payment_order_id' => $locked->getKey(),
                         'user_id' => $user->getKey(),
-                        'depositor_name' =>
-                            trim((string) $data['depositor_name']),
-                        'bank_reference' =>
-                            trim((string) $data['bank_reference']),
+                        'depositor_name' => trim((string) $data['depositor_name']),
+                        'bank_reference' => trim((string) $data['bank_reference']),
                         'deposit_date' => $data['deposit_date'],
                         'proof_disk' => $disk,
                         'proof_path' => $path,
@@ -298,8 +289,7 @@ class PreparedManualPaymentService
                     ]);
 
                     $locked->forceFill([
-                        'status' =>
-                            PaymentOrder::STATUS_PENDING_REVIEW,
+                        'status' => PaymentOrder::STATUS_PENDING_REVIEW,
                     ])->save();
 
                     $used = true;
@@ -451,23 +441,20 @@ class PreparedManualPaymentService
                         'user_id' => $user->getKey(),
                         'network' => UsdtDeposit::NETWORK_TRC20,
                         'tx_hash' => $txHash,
-                        'sender_address' =>
-                            filled($data['sender_address'] ?? null)
+                        'sender_address' => filled($data['sender_address'] ?? null)
                                 ? trim(
                                     (string) $data['sender_address']
                                 )
                                 : null,
                         'amount_micro' => $submittedMinor,
-                        'proof_disk' =>
-                            $path !== null ? $disk : null,
+                        'proof_disk' => $path !== null ? $disk : null,
                         'proof_path' => $path,
                         'status' => UsdtDeposit::STATUS_SUBMITTED,
                         'submitted_at' => now(),
                     ]);
 
                     $locked->forceFill([
-                        'status' =>
-                            PaymentOrder::STATUS_PENDING_REVIEW,
+                        'status' => PaymentOrder::STATUS_PENDING_REVIEW,
                     ])->save();
 
                     $used = $path !== null;
@@ -478,8 +465,7 @@ class PreparedManualPaymentService
                         'PAYMENT_USDT_DEPOSIT_SUBMITTED',
                         $request,
                         [
-                            'network' =>
-                                UsdtDeposit::NETWORK_TRC20,
+                            'network' => UsdtDeposit::NETWORK_TRC20,
                             'proof_received' => $path !== null,
                         ]
                     );
@@ -704,50 +690,36 @@ class PreparedManualPaymentService
 
                     CryptoDeposit::query()
                         ->create([
-                            'payment_order_id' =>
-                                $locked->getKey(),
-                            'user_id' =>
-                                $user->getKey(),
-                            'coin_symbol' =>
-                                $coin,
-                            'network' =>
-                                $network,
-                            'tx_hash' =>
-                                $txHash,
-                            'tx_hash_digest' =>
-                                $txHashDigest,
-                            'sender_address' =>
-                                filled(
-                                    $data[
-                                        'sender_address'
-                                    ]
-                                    ?? null
-                                )
+                            'payment_order_id' => $locked->getKey(),
+                            'user_id' => $user->getKey(),
+                            'coin_symbol' => $coin,
+                            'network' => $network,
+                            'tx_hash' => $txHash,
+                            'tx_hash_digest' => $txHashDigest,
+                            'sender_address' => filled(
+                                $data[
+                                    'sender_address'
+                                ]
+                                ?? null
+                            )
                                     ? trim(
                                         (string) $data[
                                             'sender_address'
                                         ]
                                     )
                                     : null,
-                            'amount_decimal' =>
-                                $submittedAmount,
-                            'amount_scale' =>
-                                $scale,
-                            'proof_disk' =>
-                                $path !== null
+                            'amount_decimal' => $submittedAmount,
+                            'amount_scale' => $scale,
+                            'proof_disk' => $path !== null
                                     ? $disk
                                     : null,
-                            'proof_path' =>
-                                $path,
-                            'status' =>
-                                CryptoDeposit::STATUS_SUBMITTED,
-                            'submitted_at' =>
-                                now(),
+                            'proof_path' => $path,
+                            'status' => CryptoDeposit::STATUS_SUBMITTED,
+                            'submitted_at' => now(),
                         ]);
 
                     $locked->forceFill([
-                        'status' =>
-                            PaymentOrder::STATUS_PENDING_REVIEW,
+                        'status' => PaymentOrder::STATUS_PENDING_REVIEW,
                     ])->save();
 
                     $used =
@@ -759,16 +731,11 @@ class PreparedManualPaymentService
                         'PAYMENT_CRYPTO_DEPOSIT_SUBMITTED',
                         $request,
                         [
-                            'coin_symbol' =>
-                                $coin,
-                            'network' =>
-                                $network,
-                            'amount_decimal' =>
-                                $submittedAmount,
-                            'amount_scale' =>
-                                $scale,
-                            'proof_received' =>
-                                $path !== null,
+                            'coin_symbol' => $coin,
+                            'network' => $network,
+                            'amount_decimal' => $submittedAmount,
+                            'amount_scale' => $scale,
+                            'proof_received' => $path !== null,
                         ]
                     );
 
@@ -877,8 +844,7 @@ class PreparedManualPaymentService
         return [
             'disk' => $disk,
             'path' => $path,
-            'name' =>
-                'payment-qr-'
+            'name' => 'payment-qr-'
                 .$order->manual_reference
                 .'.'
                 .$extension,
@@ -976,29 +942,20 @@ class PreparedManualPaymentService
                     );
 
         $snapshot = [
-            'account_uuid' =>
-                $account->uuid,
-            'type' =>
-                $account->type,
-            'display_name' =>
-                $account->display_name,
-            'country_code' =>
-                $account->country_code,
-            'currency' =>
-                $account->currency,
-            'amount_minor' =>
-                $account
-                    ->tender_amount_minor
+            'account_uuid' => $account->uuid,
+            'type' => $account->type,
+            'display_name' => $account->display_name,
+            'country_code' => $account->country_code,
+            'currency' => $account->currency,
+            'amount_minor' => $account
+                ->tender_amount_minor
                     !== null
                         ? (int) $account
                             ->tender_amount_minor
                         : null,
-            'amount_scale' =>
-                $scale,
-            'amount' =>
-                $amount,
-            'instructions' =>
-                $account->instructions,
+            'amount_scale' => $scale,
+            'amount' => $amount,
+            'instructions' => $account->instructions,
         ];
 
         if ($account->isBank()) {
@@ -1176,14 +1133,11 @@ class PreparedManualPaymentService
             newValues: array_merge(
                 [
                     'order_uuid' => $order->uuid,
-                    'manual_reference' =>
-                        $order->manual_reference,
+                    'manual_reference' => $order->manual_reference,
                     'provider' => $order->provider,
                     'currency' => $order->currency,
-                    'amount_minor' =>
-                        (int) $order->amount_minor,
-                    'status' =>
-                        PaymentOrder::STATUS_PENDING_REVIEW,
+                    'amount_minor' => (int) $order->amount_minor,
+                    'status' => PaymentOrder::STATUS_PENDING_REVIEW,
                 ],
                 $extra
             ),
