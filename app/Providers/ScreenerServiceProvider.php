@@ -8,6 +8,7 @@ use App\Services\Screener\Providers\BinanceCryptoProvider;
 use App\Services\Screener\Providers\BinanceFuturesCryptoProvider;
 use App\Services\Screener\Providers\CTraderCommodityMarketDataProvider;
 use App\Services\Screener\Providers\CTraderForexMarketDataProvider;
+use App\Services\Screener\Providers\CTraderIndicesMarketDataProvider;
 use App\Services\Screener\Providers\DerivMarketDataProvider;
 use App\Services\Screener\Providers\TwelveDataForexProvider;
 use App\Services\Screener\Providers\TwelveDataStocksProvider;
@@ -35,6 +36,7 @@ class ScreenerServiceProvider extends ServiceProvider
                 BinanceFuturesCryptoProvider::class,
                 DerivMarketDataProvider::class,
                 CTraderCommodityMarketDataProvider::class,
+                CTraderIndicesMarketDataProvider::class,
                 TwelveDataStocksProvider::class,
             ],
             'tradex.screener.providers'

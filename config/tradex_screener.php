@@ -1,5 +1,19 @@
 <?php
 
+$commodityCatalog = require __DIR__.'/ic_markets_commodities.php';
+$commoditySymbols = [];
+
+foreach ((array) ($commodityCatalog['instruments'] ?? []) as $symbol => $instrument) {
+    $commoditySymbols[] = [
+        'symbol' => (string) $symbol,
+        'provider_symbol' => (string) $symbol,
+        'name' => (string) ($instrument['name'] ?? $symbol),
+        'base_currency' => (string) ($instrument['base_currency'] ?? ''),
+        'quote_currency' => (string) ($instrument['quote_currency'] ?? ''),
+        'enabled' => true,
+    ];
+}
+
 return [
     /*
     |--------------------------------------------------------------------------
@@ -41,6 +55,11 @@ return [
         ],
         'COMMODITY' => [
             'label' => 'Commodities',
+            'enabled' => true,
+            'status' => 'ACTIVE',
+        ],
+        'INDICES' => [
+            'label' => 'Indices',
             'enabled' => true,
             'status' => 'ACTIVE',
         ],
@@ -339,6 +358,21 @@ return [
         ],
     ],
 
+    'commodity' => [
+        'symbols' => $commoditySymbols,
+    ],
+
+    'indices' => [
+        'symbols' => [
+            ['symbol' => 'US30', 'provider_symbol' => 'OTC_DJI', 'name' => 'Wall Street 30', 'base_currency' => '', 'quote_currency' => '', 'enabled' => true],
+            ['symbol' => 'US500', 'provider_symbol' => 'OTC_SPC', 'name' => 'US 500', 'base_currency' => '', 'quote_currency' => '', 'enabled' => true],
+            ['symbol' => 'USTEC', 'provider_symbol' => 'OTC_NDX', 'name' => 'US Tech 100', 'base_currency' => '', 'quote_currency' => '', 'enabled' => true],
+            ['symbol' => 'UK100', 'provider_symbol' => 'OTC_FTSE', 'name' => 'UK 100', 'base_currency' => '', 'quote_currency' => '', 'enabled' => true],
+            ['symbol' => 'GER40', 'provider_symbol' => 'OTC_GDAXI', 'name' => 'Germany 40', 'base_currency' => '', 'quote_currency' => '', 'enabled' => true],
+            ['symbol' => 'JP225', 'provider_symbol' => 'OTC_N225', 'name' => 'Japan 225', 'base_currency' => '', 'quote_currency' => '', 'enabled' => true],
+        ],
+    ],
+
     'providers' => [
         'twelve_data' => [
             'enabled' => env(
@@ -478,6 +512,14 @@ return [
                 'TRADEX_CTRADER_COMMODITY_OUTPUT_SIZE',
                 260
             ),
+        ],
+
+        'indices_ctrader' => [
+            'enabled' => env('TRADEX_CTRADER_INDICES_ENABLED', true),
+            'base_url' => env('TRADEX_CTRADER_INDICES_BASE_URL', 'http://127.0.0.1:8001'),
+            'timeout_seconds' => env('TRADEX_CTRADER_INDICES_TIMEOUT_SECONDS', 20),
+            'connect_timeout_seconds' => env('TRADEX_CTRADER_INDICES_CONNECT_TIMEOUT_SECONDS', 5),
+            'output_size' => env('TRADEX_CTRADER_INDICES_OUTPUT_SIZE', 260),
         ],
     ],
 

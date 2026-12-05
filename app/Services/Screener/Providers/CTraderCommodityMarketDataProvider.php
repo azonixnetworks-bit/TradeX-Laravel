@@ -28,11 +28,11 @@ class CTraderCommodityMarketDataProvider implements MarketDataProvider
     {
         return (bool) config('tradex_screener.enabled', true)
             && (bool) config(
-                'tradex_screener.providers.commodity_ctrader.enabled',
+                $this->configPrefix().'.enabled',
                 false
             )
             && trim((string) config(
-                'tradex_screener.providers.commodity_ctrader.base_url',
+                $this->configPrefix().'.base_url',
                 ''
             )) !== '';
     }
@@ -63,7 +63,7 @@ class CTraderCommodityMarketDataProvider implements MarketDataProvider
 
         $timeframe = $this->timeframe($interval);
         $count = max(2, min(500, (int) config(
-            'tradex_screener.providers.commodity_ctrader.output_size',
+            $this->configPrefix().'.output_size',
             $outputSize
         )));
         $startedAt = microtime(true);
@@ -78,7 +78,7 @@ class CTraderCommodityMarketDataProvider implements MarketDataProvider
                     ->acceptJson()
                     ->get(
                         $this->baseUrl()
-                        .'/api/commodities/candles/'
+                        .'/api/'.$this->endpointSegment().'/candles/'
                         .rawurlencode($symbol),
                         [
                             'timeframe' => $timeframe,
@@ -160,7 +160,7 @@ class CTraderCommodityMarketDataProvider implements MarketDataProvider
                 ->acceptJson()
                 ->get(
                     $this->baseUrl()
-                    .'/api/commodities/price/'
+                    .'/api/'.$this->endpointSegment().'/price/'
                     .rawurlencode(trim($symbol))
                 );
             $payload = $response->successful() ? $response->json() : null;
@@ -209,14 +209,14 @@ class CTraderCommodityMarketDataProvider implements MarketDataProvider
 
     public function health(): array
     {
-        $cached = Cache::get(self::HEALTH_CACHE_KEY, []);
+        $cached = Cache::get($this->healthCacheKey(), []);
         $configured = $this->configured();
 
         return [
             'provider' => $this->name(),
             'market' => $this->market(),
             'enabled' => (bool) config(
-                'tradex_screener.providers.commodity_ctrader.enabled',
+                $this->configPrefix().'.enabled',
                 false
             ),
             'configured' => $configured,
@@ -292,29 +292,44 @@ class CTraderCommodityMarketDataProvider implements MarketDataProvider
         return $candles;
     }
 
-    private function baseUrl(): string
+    protected function configPrefix(): string
+    {
+        return 'tradex_screener.providers.commodity_ctrader';
+    }
+
+    protected function endpointSegment(): string
+    {
+        return 'commodities';
+    }
+
+    protected function healthCacheKey(): string
+    {
+        return self::HEALTH_CACHE_KEY;
+    }
+
+    protected function baseUrl(): string
     {
         return rtrim(
             (string) config(
-                'tradex_screener.providers.commodity_ctrader.base_url',
+                $this->configPrefix().'.base_url',
                 'http://127.0.0.1:8001'
             ),
             '/'
         );
     }
 
-    private function timeout(): int
+    protected function timeout(): int
     {
         return max(2, min(60, (int) config(
-            'tradex_screener.providers.commodity_ctrader.timeout_seconds',
+            $this->configPrefix().'.timeout_seconds',
             20
         )));
     }
 
-    private function connectTimeout(): int
+    protected function connectTimeout(): int
     {
         return max(1, min(15, (int) config(
-            'tradex_screener.providers.commodity_ctrader.connect_timeout_seconds',
+            $this->configPrefix().'.connect_timeout_seconds',
             5
         )));
     }
@@ -322,7 +337,7 @@ class CTraderCommodityMarketDataProvider implements MarketDataProvider
     private function markSuccess(int $latencyMs, ?string $warningCode): void
     {
         Cache::put(
-            self::HEALTH_CACHE_KEY,
+            $this->healthCacheKey(),
             [
                 'status' => $warningCode === null ? 'HEALTHY' : 'DEGRADED',
                 'last_success_at_utc' => now('UTC')->toIso8601String(),
@@ -336,7 +351,7 @@ class CTraderCommodityMarketDataProvider implements MarketDataProvider
     private function markFailure(string $errorCode): void
     {
         Cache::put(
-            self::HEALTH_CACHE_KEY,
+            $this->healthCacheKey(),
             [
                 'status' => 'DEGRADED',
                 'last_failure_at_utc' => now('UTC')->toIso8601String(),
