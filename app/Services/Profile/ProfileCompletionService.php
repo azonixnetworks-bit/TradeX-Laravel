@@ -3,6 +3,7 @@
 namespace App\Services\Profile;
 
 use App\Exceptions\AuthApiException;
+use App\Jobs\SendProfileSetupOtpEmail;
 use App\Models\User;
 use App\Models\UserProfile;
 use App\Models\UserProfileSetupChallenge;
@@ -11,7 +12,6 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
@@ -176,12 +176,19 @@ class ProfileCompletionService
 
     private function sendOtp(string $email, string $otp, string $purpose): void
     {
-        if (config('tradex_profile.completion_email_driver', 'mail') === 'log') {
+        $driver = strtolower((string) config('tradex_profile.completion_email_driver', 'mail'));
+
+        if ($driver === 'log') {
             Log::info('TradeX profile setup OTP.', ['email' => $email, 'purpose' => $purpose, 'otp' => $otp]);
 
             return;
         }
-        Mail::raw("Your TradeX profile verification code is {$otp}. It expires in 10 minutes.", fn ($message) => $message->to($email)->subject('TradeX profile verification code'));
+
+        if ($driver !== 'mail') {
+            throw new AuthApiException(503, 'PROFILE_SETUP_EMAIL_DRIVER_INVALID', 'Profile email verification is not configured.');
+        }
+
+        SendProfileSetupOtpEmail::dispatch($email, $otp, $purpose);
     }
 
     private function hasFinancialDetails(?UserProfile $profile): bool

@@ -2,7 +2,9 @@
 
 namespace Tests\Feature\Api\Profile;
 
+use App\Jobs\SendProfileSetupOtpEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Tests\Concerns\CreatesTradeXMobileSession;
 use Tests\TestCase;
@@ -65,5 +67,30 @@ class ProfileCompletionTest extends TestCase
             'password' => 'StrongPass123!',
             'password_confirmation' => 'StrongPass123!',
         ])->assertOk()->assertJsonPath('data.has_password', true)->assertJsonPath('data.completion_percent', 100);
+    }
+
+    public function test_profile_email_otp_is_queued_without_blocking_the_request(): void
+    {
+        Queue::fake();
+        config()->set('tradex_profile.completion_email_driver', 'mail');
+
+        $user = $this->createApiUser([
+            'email' => null,
+            'email_verified_at' => null,
+        ]);
+
+        $this->withToken($this->issueBoundToken($user))
+            ->postJson('/api/v1/profile/completion/email/request', [
+                'email' => 'queued-profile@example.test',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.next_action', 'CONFIRM_EMAIL_OTP');
+
+        Queue::assertPushed(
+            SendProfileSetupOtpEmail::class,
+            fn (SendProfileSetupOtpEmail $job): bool => $job->email === 'queued-profile@example.test'
+                && $job->code === '123456'
+                && $job->purpose === 'EMAIL_ADD'
+        );
     }
 }
