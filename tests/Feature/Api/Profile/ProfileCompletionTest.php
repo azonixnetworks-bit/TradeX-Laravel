@@ -3,6 +3,7 @@
 namespace Tests\Feature\Api\Profile;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
 use Tests\Concerns\CreatesTradeXMobileSession;
 use Tests\TestCase;
 
@@ -20,6 +21,11 @@ class ProfileCompletionTest extends TestCase
 
     public function test_profile_name_locks_and_email_and_password_can_be_completed(): void
     {
+        $this->assertSame(
+            'text',
+            Schema::getColumnType('user_profile_setup_challenges', 'target')
+        );
+
         $user = $this->createApiUser([
             'name' => 'TradeX Member 1234',
             'email' => null,
