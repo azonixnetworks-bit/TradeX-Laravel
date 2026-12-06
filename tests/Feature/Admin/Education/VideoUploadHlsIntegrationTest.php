@@ -21,6 +21,24 @@ class VideoUploadHlsIntegrationTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_local_hls_output_is_readable_by_the_shared_group_and_private(): void
+    {
+        Storage::fake('private');
+        $disk = Storage::disk('private');
+        $disk->put('fixture.m3u8', "#EXTM3U\n");
+        $destination = 'education/videos/'.Str::uuid().'/hls/720p/playlist.m3u8';
+        (new \ReflectionMethod(ProcessVideo::class, 'uploadFile'))
+            ->invoke(new ProcessVideo(1), 'private', $disk->path('fixture.m3u8'), $destination);
+        $this->assertSame("#EXTM3U\n", $disk->get($destination));
+        if (PHP_OS_FAMILY !== 'Windows') {
+            $path = $disk->path($destination);
+            clearstatcache();
+            $this->assertSame(0640, fileperms($path) & 0777);
+            $this->assertSame(0750, fileperms(dirname($path)) & 0777);
+            $this->assertSame(0750, fileperms(dirname($path, 2)) & 0777);
+        }
+    }
+
     public function test_chunk_upload_resumes_after_a_lost_response_and_queues_once(): void
     {
         Storage::fake('private');

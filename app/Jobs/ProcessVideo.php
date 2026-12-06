@@ -1247,10 +1247,9 @@ class ProcessVideo implements ShouldBeUnique, ShouldQueue
             );
         }
 
+        $disk = Storage::disk($diskName);
         try {
-            $stored = Storage::disk(
-                $diskName
-            )->put(
+            $stored = $disk->put(
                 $destination,
                 $stream,
                 [
@@ -1265,6 +1264,23 @@ class ProcessVideo implements ShouldBeUnique, ShouldQueue
             throw new RuntimeException(
                 'Unable to save generated media to protected storage.'
             );
+        }
+
+        if ($diskName === 'private') {
+            // The worker owns generated media. Allow the PHP web process to
+            // read it through the shared group while keeping it non-public.
+            $path = $disk->path($destination);
+            if (! chmod($path, 0640)) {
+                throw new RuntimeException('Unable to set protected media file permissions.');
+            }
+
+            $assetRoot = $disk->path(implode('/', array_slice(explode('/', $destination), 0, 3)));
+            $assetRoot = str_replace('\\', '/', $assetRoot);
+            for ($directory = dirname($path); str_replace('\\', '/', $directory) !== $assetRoot; $directory = dirname($directory)) {
+                if (! str_starts_with(str_replace('\\', '/', $directory), $assetRoot.'/') || ! chmod($directory, 02750)) {
+                    throw new RuntimeException('Unable to set protected HLS directory permissions.');
+                }
+            }
         }
     }
 
