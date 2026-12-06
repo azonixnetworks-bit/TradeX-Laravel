@@ -96,7 +96,7 @@
                         <span class="upload-title">Choose lesson video</span>
                         <span class="upload-sub">
                             Accepted: MP4, MOV, M4V, WebM, MKV · TradeX configured limit: {{ $maxUploadGb }} GiB.
-                            PHP upload_max_filesize/post_max_size must also allow the selected file size.
+                            Private Local Storage supports resumable uploads. If interrupted, select the same file to continue.
                         </span>
                         <input
                             id="video-file-input"
@@ -105,8 +105,8 @@
                             accept=".mp4,.mov,.m4v,.webm,.mkv,video/mp4,video/quicktime,video/webm"
                         >
                         <div class="notice" style="margin-top:16px">
-                            <strong>Large-file cPanel import</strong><br>
-                            Upload the file in cPanel File Manager to <code>tradex-live/storage/app/private/video-imports/</code>, then enter its relative path below, for example <code>video-imports/lesson-01.mp4</code>. TradeX copies it into protected lesson storage and queues HLS without sending the file through LiteSpeed.
+                            <strong>Import a file already on the server</strong><br>
+                            Enter its relative path from the private import inbox, for example <code>video-imports/lesson-01.mp4</code>.
                         </div>
                         <label for="video-import-source" style="margin-top:16px">Private cPanel import path</label>
                         <input id="video-import-source" type="text" name="import_source_path" maxlength="500" value="{{ old('import_source_path') }}" placeholder="video-imports/lesson-01.mp4" autocomplete="off">
@@ -185,7 +185,7 @@
     const submit = form?.querySelector('button[type="submit"]');
     let activeRequest = null;
 
-    if (!form || !fileInput || !window.XMLHttpRequest) return;
+    if (!form || !fileInput || !window.fetch || !window.crypto?.subtle) return;
 
     fileInput.addEventListener('change', () => {
         if (fileInput.files?.[0] && importSource) importSource.value = '';
@@ -219,104 +219,94 @@
         eta.textContent = bytesPerSecond > 0 ? formatDuration((total - loaded) / bytesPerSecond) : 'Calculating ETA…';
     };
 
-    const responseErrorMessage = (request) => {
-        const statusCode = Number(request.status || 0);
 
-        if (statusCode === 413) {
-            return 'The server rejected this file before PHP received it (HTTP 413). The web-server request-size limit must be increased.';
+    const chunkUrl = @json(route('admin.education.courses.modules.lessons.videos.chunks', [$course, $module, $lesson]));
+    const uploadOwner = @json(auth('admin')->id());
+    const chunkSize = 8 * 1024 * 1024;
+    let uploading = false;
+
+    async function sendChunk(data, chunk, offset) {
+        const body = new FormData();
+        for (const [key, value] of Object.entries({...data, offset})) body.append(key, value);
+        if (chunk) body.append('chunk', chunk, 'chunk.bin');
+        activeRequest = new AbortController();
+        const response = await fetch(chunkUrl, {
+            method: 'POST',
+            headers: {'Accept': 'application/json', 'X-CSRF-TOKEN': form.elements._token.value},
+            body,
+            signal: activeRequest.signal,
+        });
+        const payload = await response.json().catch(() => null);
+        if (!response.ok || !payload || !Number.isSafeInteger(payload.offset)) {
+            const validation = Object.values(payload?.errors ?? {}).flat()[0];
+            throw new Error(validation || (response.status === 419
+                ? 'Session expired. Sign in and select the same file again.'
+                : `Upload paused (HTTP ${response.status}).`));
         }
+        return payload;
+    }
 
-        if (statusCode === 419) {
-            return 'Your admin session expired (HTTP 419). Refresh the page, sign in again if required, then retry.';
+    form.addEventListener('submit', async (event) => {
+        if (uploading) {
+            event.preventDefault();
+            return;
         }
-
-        let payload = null;
-        try {
-            payload = JSON.parse(request.responseText || '');
-        } catch (_) {
-            // Non-JSON server responses deliberately remain private.
-        }
-
-        const firstValidationMessage = payload?.errors
-            ? Object.values(payload.errors).flat().find((message) => typeof message === 'string' && message.trim() !== '')
-            : null;
-
-        if (firstValidationMessage) {
-            return firstValidationMessage;
-        }
-
-        if (typeof payload?.message === 'string' && payload.message.trim() !== '') {
-            return payload.message.trim();
-        }
-
-        if (statusCode > 0) {
-            return `The server rejected the upload (HTTP ${statusCode}). No video record was created.`;
-        }
-
-        return 'Upload could not be completed. No video record was created.';
-    };
-
-    form.addEventListener('submit', (event) => {
-        if (activeRequest || !fileInput.files?.[0]) return;
+        const file = fileInput.files?.[0];
+        if (!file || form.elements.storage_disk.value !== 'private') return;
         event.preventDefault();
-        const file = fileInput.files[0];
-        const startedAt = performance.now();
-        const request = new XMLHttpRequest();
-        const formData = new FormData(form);
-        activeRequest = request;
+        uploading = true;
+        submit.disabled = true;
+        fileInput.disabled = true;
         progress.classList.add('is-visible');
         cancel.classList.add('is-visible');
         label.textContent = 'Uploading protected video';
-        status.textContent = 'Keep this page open. Your upload can be cancelled safely before it completes.';
-        submit.disabled = true;
-        submit.textContent = 'Uploading…';
-        fileInput.disabled = true;
-        update(0, file.size, startedAt);
-
-        request.open('POST', form.action, true);
-        request.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
-        request.upload.addEventListener('progress', (uploadEvent) => {
-            if (uploadEvent.lengthComputable) update(uploadEvent.loaded, uploadEvent.total, startedAt);
-        });
-        request.upload.addEventListener('load', () => {
-            fill.style.width = '100%';
-            percent.textContent = '100%';
-            label.textContent = 'Upload transfer complete';
-            status.textContent = 'Securely saving the source file and placing HLS processing in the background queue…';
-            cancel.classList.remove('is-visible');
-        });
-        request.addEventListener('load', () => {
-            if (request.status >= 200 && request.status < 400) {
-                window.location.assign(request.responseURL || form.action);
-                return;
+        status.textContent = 'Checking saved upload progress…';
+        let completed = false;
+        try {
+            const sample = await new Blob([file.slice(0, 65536), file.slice(-65536)]).arrayBuffer();
+            const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', sample)),
+                byte => byte.toString(16).padStart(2, '0')).join('');
+            const key = JSON.stringify(['tradex-video-v1', uploadOwner, chunkUrl, file.name, file.size, file.lastModified, digest]);
+            let id = localStorage.getItem(key);
+            if (!id) {
+                id = crypto.randomUUID();
+                localStorage.setItem(key, id);
             }
-            status.textContent = responseErrorMessage(request);
-            label.textContent = 'Upload failed';
-            cancel.classList.remove('is-visible');
-            submit.disabled = false;
-            submit.textContent = 'Upload & Queue HLS';
-            fileInput.disabled = false;
+            const data = {id, total: file.size, extension: file.name.split('.').pop().toLowerCase()};
+            let state = await sendChunk(data, null, 0);
+            const initial = state.offset;
+            const started = performance.now();
+            update(initial, file.size, started);
+            status.textContent = initial > 0
+                ? 'Resumed from ' + formatBytes(initial)
+                : 'Uploading in resumable chunks…';
+            while (!state.path) {
+                if (state.offset < 0 || state.offset >= file.size) throw new Error('Invalid upload offset.');
+                const next = await sendChunk(data, file.slice(state.offset, state.offset + chunkSize), state.offset);
+                if (next.offset <= state.offset) throw new Error('The server could not advance this upload.');
+                state = next;
+                update(state.offset, file.size, started);
+            }
+            update(file.size, file.size, started);
+            label.textContent = 'Upload complete';
+            status.textContent = 'Saving video and queuing HLS processing…';
+            fileInput.value = '';
+            importSource.value = state.path;
+            completed = true;
+            HTMLFormElement.prototype.submit.call(form);
+        } catch (error) {
+            label.textContent = 'Upload paused';
+            status.textContent = (error.name === 'AbortError' ? '' : error.message + ' ')
+                + 'Select the same file and click Upload & Queue HLS to resume.';
+        } finally {
             activeRequest = null;
-        });
-        request.addEventListener('error', () => {
-            status.textContent = 'Connection interrupted. No video record was created; select the file and retry.';
-            label.textContent = 'Upload interrupted';
             cancel.classList.remove('is-visible');
-            submit.disabled = false;
-            submit.textContent = 'Upload & Queue HLS';
-            fileInput.disabled = false;
-            activeRequest = null;
-        });
-        request.addEventListener('abort', () => {
-            status.textContent = 'Upload cancelled. No video record was created.';
-            label.textContent = 'Upload cancelled';
-            cancel.classList.remove('is-visible');
-            submit.disabled = false;
-            submit.textContent = 'Upload & Queue HLS';
-            fileInput.disabled = false;
-            activeRequest = null;
-        });
-        request.send(formData);
+            if (!completed) {
+                uploading = false;
+                submit.disabled = false;
+                fileInput.disabled = false;
+            }
+        }
     });
     cancel.addEventListener('click', () => activeRequest?.abort());
 })();

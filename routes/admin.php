@@ -442,6 +442,17 @@ Route::prefix('admin')
                             ->whereNumber('lesson')
                             ->name('courses.modules.lessons.videos.store');
 
+                        Route::post(
+                            '/courses/{course}/modules/{module}/lessons/{lesson}/videos/chunks',
+                            [VideoController::class, 'uploadChunk']
+                        )
+                            ->scopeBindings()
+                            ->whereNumber('course')
+                            ->whereNumber('module')
+                            ->whereNumber('lesson')
+                            ->middleware('throttle:180,1')
+                            ->name('courses.modules.lessons.videos.chunks');
+
 
                         Route::patch(
                             '/courses/{course}/modules/{module}/lessons/{lesson}/videos/{video}/publication',

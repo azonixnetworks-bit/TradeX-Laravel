@@ -77,6 +77,28 @@ class VideoController extends Controller
         );
     }
 
+    public function uploadChunk(Request $request, Course $course, CourseModule $module, Lesson $lesson): \Illuminate\Http\JsonResponse
+    {
+        $admin = $this->authenticatedAdmin();
+        $this->requirePermission($admin, 'education.create');
+        $this->requireLessonOwnership($course, $module, $lesson);
+
+        $data = $request->validate([
+            'id' => ['required', 'uuid'],
+            'extension' => ['required', 'in:mp4,mov,m4v,webm,mkv'],
+            'total' => ['required', 'integer', 'min:1', 'max:'.(1024 * (int) config('tradex.media.max_upload_kb', 4194304))],
+            'offset' => ['required', 'integer', 'min:0', 'lte:total'],
+            'chunk' => ['nullable', 'file', 'max:8192'],
+        ]);
+
+        return response()->json(app(\App\Services\Education\ResumableVideoUpload::class)->receive(
+            (int) $admin->id,
+            (int) $lesson->id,
+            $data,
+            $request->file('chunk'),
+        ));
+    }
+
     public function store(
         StoreVideoRequest $request,
         Course $course,
@@ -86,7 +108,37 @@ class VideoController extends Controller
         $admin = $this->authenticatedAdmin();
         $this->requirePermission($admin, 'education.create');
         $this->requireLessonOwnership($course, $module, $lesson);
+        $path = $request->validated('import_source_path');
+        if (! is_string($path) || ! str_starts_with($path, 'video-imports/resumable/')) {
+            return $this->storeVideo($request, $course, $module, $lesson, $admin);
+        }
 
+        $prefix = preg_quote("video-imports/resumable/{$admin->id}/{$lesson->id}/", '~');
+        abort_unless(preg_match('~^'.$prefix.'([a-f0-9-]{36})-[0-9]+\.(mp4|mov|m4v|webm|mkv)$~D', $path, $matches), 403);
+        $uuid = $matches[1];
+
+        return \Illuminate\Support\Facades\Cache::lock("lesson-video-upload:$uuid", 600)
+            ->block(3, function () use ($request, $course, $module, $lesson, $admin, $uuid) {
+                if (LessonVideo::query()->where('uuid', $uuid)->where('lesson_id', $lesson->id)
+                    ->where('created_by_admin_id', $admin->id)->exists()) {
+                    return redirect()->route(
+                        'admin.education.courses.modules.lessons.videos.index',
+                        compact('course', 'module', 'lesson')
+                    );
+                }
+
+                return $this->storeVideo($request, $course, $module, $lesson, $admin, $uuid);
+            });
+    }
+
+    private function storeVideo(
+        StoreVideoRequest $request,
+        Course $course,
+        CourseModule $module,
+        Lesson $lesson,
+        AdminUser $admin,
+        ?string $uploadUuid = null
+    ): RedirectResponse {
         $validated = $request->validated();
         $uploadedFile = $request->file('video_file');
         $importSourcePath = $validated['import_source_path'] ?? null;
@@ -106,7 +158,7 @@ class VideoController extends Controller
 
         try {
             if ($isPipelineManaged) {
-                $videoUuid = Str::uuid()->toString();
+                $videoUuid = $uploadUuid ?? Str::uuid()->toString();
 
                 $storedUpload = $uploadedFile instanceof UploadedFile
                     ? $this->storeUploadedSource(
@@ -888,6 +940,22 @@ class VideoController extends Controller
             throw ValidationException::withMessages([
                 'import_source_path' => 'The private cPanel video could not be copied into the HLS queue.',
             ]);
+        }
+
+        if (str_starts_with($importPath, 'video-imports/resumable/')) {
+            // The web process creates the source; the queue worker uses its
+            // shared group to traverse the directory and write HLS renditions.
+            $file = $disk->path($destination);
+            foreach ([dirname($file, 4), dirname($file, 3), dirname($file, 2), dirname($file)] as $directory) {
+                if (! chmod($directory, 02770)) {
+                    $disk->delete($destination);
+                    throw new \RuntimeException('Could not prepare private video permissions.');
+                }
+            }
+            if (! chmod($file, 0660)) {
+                $disk->delete($destination);
+                throw new \RuntimeException('Could not prepare private source permissions.');
+            }
         }
 
         // Keep the inbox source until an administrator deletes it. This preserves recovery

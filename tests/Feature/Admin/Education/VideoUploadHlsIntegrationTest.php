@@ -21,6 +21,41 @@ class VideoUploadHlsIntegrationTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_chunk_upload_resumes_after_a_lost_response_and_queues_once(): void
+    {
+        Storage::fake('private');
+        Queue::fake();
+        $admin = $this->createAdminWithPermissions(['education.create']);
+        [$course, $module, $lesson] = $this->createHierarchy();
+        $route = compact('course', 'module', 'lesson');
+        $chunks = route('admin.education.courses.modules.lessons.videos.chunks', $route);
+        $store = route('admin.education.courses.modules.lessons.videos.store', $route);
+        $head = "\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom";
+        $tail = "\x00\x00\x00\x08mdat";
+        $data = ['id' => (string) Str::uuid(), 'extension' => 'mp4', 'total' => strlen($head.$tail)];
+        $this->actingAs($admin, 'admin');
+
+        $first = $data + ['offset' => 0, 'chunk' => UploadedFile::fake()->createWithContent('chunk.bin', $head)];
+        $this->post($chunks, $first, ['Accept' => 'application/json'])
+            ->assertOk()->assertJsonPath('offset', strlen($head));
+        $this->post($chunks, $data + ['offset' => 0], ['Accept' => 'application/json'])
+            ->assertOk()->assertJsonPath('offset', strlen($head));
+        $this->post($chunks, $data + [
+            'offset' => 0,
+            'chunk' => UploadedFile::fake()->createWithContent('chunk.bin', $head),
+        ], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('offset', strlen($head));
+        $completed = $this->post($chunks, $data + [
+            'offset' => strlen($head),
+            'chunk' => UploadedFile::fake()->createWithContent('chunk.bin', $tail),
+        ], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('offset', strlen($head.$tail));
+        $form = ['title' => 'Resumed video', 'storage_disk' => 'private', 'import_source_path' => $completed->json('path')];
+        $this->post($store, $form)->assertRedirect(route('admin.education.courses.modules.lessons.videos.index', $route));
+        $this->post($store, $form)->assertRedirect(route('admin.education.courses.modules.lessons.videos.index', $route));
+        $video = LessonVideo::where('lesson_id', $lesson->id)->sole();
+        $this->assertSame($head.$tail, Storage::disk('private')->get($video->source_path));
+        Queue::assertPushed(ProcessVideo::class, 1);
+    }
+
     public function test_authorized_admin_uploads_video_to_private_storage_and_hls_job_is_queued(): void
     {
         Storage::fake('private');
@@ -93,8 +128,7 @@ class VideoUploadHlsIntegrationTest extends TestCase
 
         Queue::assertPushed(
             ProcessVideo::class,
-            fn (ProcessVideo $job): bool =>
-                $job->videoId === $video->id
+            fn (ProcessVideo $job): bool => $job->videoId === $video->id
         );
 
         $this->assertDatabaseHas(
