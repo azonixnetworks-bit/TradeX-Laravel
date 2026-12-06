@@ -34,6 +34,9 @@ class VideoUploadHlsIntegrationTest extends TestCase
         $tail = "\x00\x00\x00\x08mdat";
         $data = ['id' => (string) Str::uuid(), 'extension' => 'mp4', 'total' => strlen($head.$tail)];
         $this->actingAs($admin, 'admin');
+        $this->get(route('admin.education.courses.modules.lessons.videos.create', $route))
+            ->assertOk()
+            ->assertSee('data-chunk-url="'.$chunks.'"', false);
 
         $first = $data + ['offset' => 0, 'chunk' => UploadedFile::fake()->createWithContent('chunk.bin', $head)];
         $this->post($chunks, $first, ['Accept' => 'application/json'])

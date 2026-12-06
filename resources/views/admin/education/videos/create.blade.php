@@ -59,6 +59,7 @@
         method="POST"
         enctype="multipart/form-data"
         action="{{ route('admin.education.courses.modules.lessons.videos.store', ['course'=>$course,'module'=>$module,'lesson'=>$lesson]) }}"
+        data-chunk-url="{{ route('admin.education.courses.modules.lessons.videos.chunks', ['course'=>$course,'module'=>$module,'lesson'=>$lesson]) }}"
     >
         @csrf
 
@@ -220,7 +221,7 @@
     };
 
 
-    const chunkUrl = @json(route('admin.education.courses.modules.lessons.videos.chunks', [$course, $module, $lesson]));
+    const chunkUrl = form.dataset.chunkUrl;
     const uploadOwner = @json(auth('admin')->id());
     const chunkSize = 8 * 1024 * 1024;
     let uploading = false;
