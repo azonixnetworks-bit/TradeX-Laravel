@@ -43,6 +43,7 @@ class CreatePayPalOrderRequest extends FormRequest
                 'exists:products,uuid',
             ],
             'referral_code' => ['nullable', 'string', 'max:30', 'regex:/^[A-Z0-9_-]+$/'],
+            'coupon_code' => ['nullable', 'string', 'max:30', 'regex:/^[A-Za-z0-9_-]+$/'],
         ];
     }
 }

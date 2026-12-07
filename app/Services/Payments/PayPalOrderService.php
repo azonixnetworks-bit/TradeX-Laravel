@@ -38,7 +38,8 @@ class PayPalOrderService
             ->assertPayPal(
                 $user,
                 $product,
-                $request->input('referral_code')
+                $request->input('referral_code'),
+                $request->input('coupon_code')
             );
 
         $hash = $this->orders

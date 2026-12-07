@@ -9,6 +9,8 @@ use App\Models\AdminUser;
 use App\Models\Product;
 use App\Services\Admin\Products\AdminProductService;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use Illuminate\Http\Response;
 
 class ProductController extends Controller
@@ -102,6 +104,10 @@ class ProductController extends Controller
             $request->validated(),
             $request
         );
+
+        if ($product->isEducationPremium() && $request->has('coupon_input_visible')) {
+            Cache::forever('tradex:checkout-coupon:revision', (string) Str::uuid());
+        }
 
         return redirect()
             ->route(

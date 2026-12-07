@@ -248,6 +248,84 @@ class PaymentMethodsApiTest extends TestCase
             ]);
     }
 
+    public function test_coupon_requires_referral_and_is_authoritative_for_manual_orders(): void
+    {
+        $this->configurePayPal();
+        $this->configureLocalBank();
+        config()->set('tradex_payments.local_bank.countries', ['LK']);
+        config()->set('tradex_payments.paypal.countries', ['LK']);
+        config()->set('tradex_payments.usdt_trc20.countries', ['LK']);
+        config()->set('tradex_payments.usdt_trc20.enabled', true);
+        config()->set('tradex_payments.usdt_trc20.wallet_address', 'TTradeXMerchantWallet123456789');
+        config()->set('tradex_payments.product.education_premium.usdt_trc20.amount_minor', 150000000);
+        config()->set('tradex_payments.product.education_premium.local_bank.amount_minor', 5000000);
+
+        $product = Product::where('code', Product::CODE_EDUCATION_PREMIUM)->firstOrFail();
+        $product->forceFill([
+            'amount_minor' => 15000,
+            'referral_discount_percent' => 30,
+            'coupon_input_visible' => true,
+            'checkout_coupon_code' => 'PRIVATE15',
+            'coupon_price_lkr_minor' => 1500000,
+            'coupon_usd_rate_lkr_minor' => 32000,
+            'coupon_usdt_rate_lkr_minor' => 30000,
+        ])->save();
+        $referrer = $this->createApiUser([
+            'account_type' => 'PREMIUM',
+            'referral_code' => 'PARTNER15',
+        ]);
+        $buyer = $this->createApiUser(['country_code' => 'LK']);
+        $account = \App\Models\PaymentReceivingAccount::create([
+            'type' => 'BANK',
+            'display_name' => 'TradeX Test Bank',
+            'country_code' => 'LK',
+            'currency' => 'LKR',
+            'tender_amount_minor' => 5000000,
+            'bank_name' => 'TradeX Test Bank',
+            'bank_branch' => 'Colombo',
+            'account_holder' => 'TradeX',
+            'account_number' => '00123456789',
+            'is_active' => true,
+        ]);
+
+        $this->withToken($this->issueBoundToken($buyer))
+            ->getJson('/api/v1/payments/methods?coupon_code=PRIVATE15')
+            ->assertOk()
+            ->assertJsonPath('data.coupon.visible', true)
+            ->assertJsonPath('data.coupon.applied', false);
+
+        $quote = $this->getJson('/api/v1/payments/methods?coupon_code=private15&referral_code=PARTNER15')
+            ->assertOk()
+            ->assertJsonPath('data.referral.valid', true)
+            ->assertJsonPath('data.coupon.applied', true)
+            ->assertJsonPath('data.coupon.price.amount', '15000.00');
+        $methods = collect($quote->json('data.methods'))->keyBy('code');
+        $this->assertSame(1500000, $methods['LOCAL_BANK']['amount']['amount_minor']);
+        $this->assertSame(4688, $methods['PAYPAL']['amount']['amount_minor']);
+        $this->assertSame(50000000, $methods['USDT_TRC20']['amount']['amount_minor']);
+        $this->assertStringNotContainsString('PRIVATE15', $quote->getContent());
+
+        $payload = [
+            'receiving_account_uuid' => $account->uuid,
+            'referral_code' => $referrer->referral_code,
+            'coupon_code' => 'PRIVATE15',
+        ];
+        $this->withHeader('Idempotency-Key', 'test-coupon-bank-prepare-0001')
+            ->postJson('/api/v1/payments/manual-orders', $payload)
+            ->assertCreated();
+        $this->assertDatabaseHas('payment_orders', [
+            'user_id' => $buyer->getKey(),
+            'currency' => 'LKR',
+            'amount_minor' => 1500000,
+        ]);
+        $this->assertSame($buyer->referred_by_user_id, $buyer->fresh()->referred_by_user_id);
+
+        $product->forceFill(['coupon_input_visible' => false])->save();
+        $this->withHeader('Idempotency-Key', 'test-coupon-bank-prepare-0002')
+            ->postJson('/api/v1/payments/manual-orders', $payload)
+            ->assertUnprocessable();
+    }
+
     private function configureLocalBank(): void
     {
         config()->set(

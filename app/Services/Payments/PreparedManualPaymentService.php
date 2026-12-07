@@ -66,7 +66,7 @@ class PreparedManualPaymentService
                     ? PaymentOrder::PROVIDER_USDT_TRC20
                     : PaymentOrder::PROVIDER_CRYPTO_MANUAL
             );
-        $quotedMethod = $this->methods->assertAvailable($user, $provider, $data['referral_code'] ?? null);
+        $quotedMethod = $this->methods->assertAvailable($user, $provider, $data['referral_code'] ?? null, $data['coupon_code'] ?? null);
         $quotedMinor = (int) data_get($quotedMethod, 'amount.amount_minor', 0);
         $quotedCurrency = strtoupper((string) data_get($quotedMethod, 'amount.currency', $account->currency));
 

@@ -30,6 +30,7 @@ class CreateOnlineGatewayOrderRequest extends FormRequest
                 'regex:/^[A-Za-z0-9._:-]+$/',
             ],
             'referral_code' => ['nullable', 'string', 'max:30', 'regex:/^[A-Z0-9_-]+$/'],
+            'coupon_code' => ['nullable', 'string', 'max:30', 'regex:/^[A-Za-z0-9_-]+$/'],
         ];
     }
 }

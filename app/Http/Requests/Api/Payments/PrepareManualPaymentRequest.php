@@ -31,6 +31,7 @@ class PrepareManualPaymentRequest extends FormRequest
             ],
             'receiving_account_uuid' => ['required', 'uuid'],
             'referral_code' => ['nullable', 'string', 'max:30', 'regex:/^[A-Z0-9_-]+$/'],
+            'coupon_code' => ['nullable', 'string', 'max:30', 'regex:/^[A-Za-z0-9_-]+$/'],
         ];
     }
 }

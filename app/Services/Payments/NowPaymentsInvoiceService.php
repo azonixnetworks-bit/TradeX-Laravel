@@ -22,7 +22,7 @@ class NowPaymentsInvoiceService
     public function create(User $user, string $idempotencyKey, Request $request): array
     {
         $this->configuration->assertConfigured();
-        $method = $this->methods->assertAvailable($user, PaymentOrder::PROVIDER_NOWPAYMENTS, $request->input('referral_code'));
+        $method = $this->methods->assertAvailable($user, PaymentOrder::PROVIDER_NOWPAYMENTS, $request->input('referral_code'), $request->input('coupon_code'));
         $hash = $this->orders->idempotencyHash($idempotencyKey);
         $existing = PaymentOrder::query()
             ->where('user_id', $user->getKey())

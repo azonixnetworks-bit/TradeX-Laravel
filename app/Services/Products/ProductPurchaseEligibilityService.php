@@ -45,14 +45,20 @@ class ProductPurchaseEligibilityService
     public function assertPayPal(
         User $user,
         Product $product,
-        ?string $referralCode = null
+        ?string $referralCode = null,
+        ?string $couponCode = null
     ): array {
         if ($product->isEducationPremium()) {
             return $this->methods->assertAvailable(
                 $user,
                 PaymentOrder::PROVIDER_PAYPAL,
-                $referralCode
+                $referralCode,
+                $couponCode
             );
+        }
+
+        if (filled($couponCode)) {
+            throw new AuthApiException(422, 'INVALID_CHECKOUT_COUPON', 'Coupon is only available for Premium checkout.');
         }
 
         if (

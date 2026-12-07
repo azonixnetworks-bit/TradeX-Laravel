@@ -98,6 +98,34 @@
                 <small>Set 0 to disable referral discounts for this product.</small>
             </label>
 
+            @if($product->isEducationPremium())
+                <label>
+                    <span>Show Coupon Field in Mobile Checkout</span>
+                    <select name="coupon_input_visible" style="width:100%;">
+                        <option value="0" @selected(!old('coupon_input_visible', $product->coupon_input_visible))>Hidden</option>
+                        <option value="1" @selected(old('coupon_input_visible', $product->coupon_input_visible))>Visible</option>
+                    </select>
+                </label>
+                <label>
+                    <span>Checkout Coupon Code</span>
+                    <input name="checkout_coupon_code" maxlength="30" value="{{ old('checkout_coupon_code', $product->checkout_coupon_code) }}" style="width:100%;">
+                </label>
+                <label>
+                    <span>Final Coupon Price (LKR)</span>
+                    <input name="coupon_price_lkr" type="number" min="0.01" max="9999999" step="0.01"
+                        value="{{ old('coupon_price_lkr', $product->coupon_price_lkr_minor === null ? '' : number_format($product->coupon_price_lkr_minor / 100, 2, '.', '')) }}" style="width:100%;">
+                    <small>Requires a valid referral code. USD and USDT amounts use the rates below.</small>
+                </label>
+                @foreach(['usd' => 'USD', 'usdt' => 'USDT'] as $key => $currency)
+                    @php($rate = $product->{'coupon_'.$key.'_rate_lkr_minor'})
+                    <label>
+                        <span>LKR per 1 {{ $currency }}</span>
+                        <input name="coupon_{{ $key }}_rate_lkr" type="number" min="0.01" max="999999" step="0.01"
+                            value="{{ old('coupon_'.$key.'_rate_lkr', $rate === null ? '' : number_format($rate / 100, 2, '.', '')) }}" style="width:100%;">
+                    </label>
+                @endforeach
+            @endif
+
             <label>
                 <span>New Purchase Status</span>
                 <select name="is_active" required style="width:100%;">

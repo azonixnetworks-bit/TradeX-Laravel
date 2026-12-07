@@ -24,7 +24,8 @@ class PaymentMethodService
 
     public function methodsFor(
         User $user,
-        ?string $referralCode = null
+        ?string $referralCode = null,
+        ?string $couponCode = null
     ): array {
         $country = strtoupper(
             (string) $user->country_code
@@ -127,23 +128,61 @@ class PaymentMethodService
             ? max(0, min(99, (int) $product->referral_discount_percent))
             : 0;
         $discountApplied = $discountPercent > 0;
-        $discountedProductMinor = $discountApplied
-            ? (int) round((int) $product->amount_minor * (100 - $discountPercent) / 100)
-            : (int) $product->amount_minor;
-        if ($discountApplied) {
-            $methods = array_map(function (array $method) use ($discountPercent): array {
-                $amount = (array) ($method['amount'] ?? []);
-                $minor = (int) ($amount['amount_minor'] ?? 0);
-                $currency = (string) ($amount['currency'] ?? 'LKR');
-                $method['amount'] = $this->money->present(
-                    (int) round($minor * (100 - $discountPercent) / 100),
-                    $currency
-                );
-                return $method;
-            }, $methods);
+        $couponCode = strtoupper(trim((string) $couponCode));
+        $couponPrice = (int) $product->coupon_price_lkr_minor;
+        $lkrBase = (int) config('tradex_payments.product.education_premium.local_bank.amount_minor', 0);
+        $couponVisible = (bool) $product->coupon_input_visible;
+        $referralFactor = (100 - $discountPercent) / 100;
+        $couponRates = [
+            'LKR' => 100,
+            'USD' => (int) $product->coupon_usd_rate_lkr_minor,
+            'USDT' => (int) $product->coupon_usdt_rate_lkr_minor,
+        ];
+        $couponMethods = array_values(array_filter($methods, static fn (array $method): bool =>
+            $method['code'] !== PaymentOrder::PROVIDER_CRYPTO_MANUAL
+            && ($couponRates[$method['amount']['currency']] ?? 0) > 0
+        ));
+        $couponApplied = $couponCode !== '' && $couponVisible && $referralValid
+            && $couponPrice > 0 && $lkrBase > 0
+            && $couponPrice <= round($lkrBase * $referralFactor)
+            && in_array(true, array_column($couponMethods, 'available'), true)
+            && hash_equals((string) $product->checkout_coupon_code, $couponCode);
+
+        if ($couponApplied) {
+            // Generic crypto uses account-specific coin amounts rather than a standard tender.
+            $methods = $couponMethods;
+        }
+
+        $baseMinor = (int) $product->amount_minor;
+        $productCurrency = strtoupper((string) $product->currency);
+        $productRate = $couponRates[$productCurrency] ?? 0;
+        $checkoutMinor = (int) round($baseMinor * $referralFactor);
+        if ($couponApplied && $productRate > 0) {
+            $checkoutMinor = $this->convertCouponPrice($couponPrice, $productRate, $productCurrency);
+        }
+        if ($discountApplied || $couponApplied) {
+            foreach ($methods as &$method) {
+                $amount = $method['amount'];
+                $minor = (int) $amount['amount_minor'];
+                $currency = $amount['currency'];
+                $quotedMinor = (int) round($minor * $referralFactor);
+                if ($couponApplied && $minor > 0) {
+                    $quotedMinor = $this->convertCouponPrice($couponPrice, $couponRates[$currency], $currency);
+                }
+                $method['amount'] = $this->money->present($quotedMinor, $currency);
+            }
+            unset($method);
         }
 
         return [
+            'coupon' => [
+                'visible' => $couponVisible,
+                'applied' => $couponApplied,
+                'error' => $couponCode !== '' && ! $couponApplied
+                    ? ($referralValid ? 'Coupon is invalid or unavailable.' : 'Enter a valid referral code to use this coupon.')
+                    : null,
+                'price' => $couponApplied ? $this->money->present($couponPrice, 'LKR') : null,
+            ],
             'country_code' => $country,
             'product' => [
                 'uuid' =>
@@ -166,15 +205,8 @@ class PaymentMethodService
                             (string) $product
                                 ->currency
                         ),
-                'checkout_price' => $discountApplied
-                    ? $this->money->present($discountedProductMinor, (string) $product->currency)
-                    : $this->money->present((int) $product->amount_minor, (string) $product->currency),
-                'discount_amount' => $this->money->present(
-                    $discountApplied
-                        ? (int) $product->amount_minor - $discountedProductMinor
-                        : 0,
-                    (string) $product->currency
-                ),
+                'checkout_price' => $this->money->present($checkoutMinor, (string) $product->currency),
+                'discount_amount' => $this->money->present($baseMinor - $checkoutMinor, (string) $product->currency),
             ],
 
             'referral' => [
@@ -197,7 +229,8 @@ class PaymentMethodService
     public function assertAvailable(
         User $user,
         string $provider,
-        ?string $referralCode = null
+        ?string $referralCode = null,
+        ?string $couponCode = null
     ): array {
         if ($user->canAccessPremium()) {
             throw new AuthApiException(
@@ -208,7 +241,11 @@ class PaymentMethodService
         }
 
         $catalog =
-            $this->methodsFor($user, $referralCode);
+            $this->methodsFor($user, $referralCode, $couponCode);
+
+        if (filled($couponCode) && ! $catalog['coupon']['applied']) {
+            throw new AuthApiException(422, 'INVALID_CHECKOUT_COUPON', $catalog['coupon']['error']);
+        }
 
         if (
             ! (bool) data_get(
@@ -243,6 +280,13 @@ class PaymentMethodService
         }
 
         return $method;
+    }
+
+    private function convertCouponPrice(int $lkrMinor, int $rateLkrMinor, string $currency): int
+    {
+        $scaled = $lkrMinor * (10 ** $this->money->scaleForCurrency($currency));
+
+        return max(1, intdiv($scaled + intdiv($rateLkrMinor, 2), $rateLkrMinor));
     }
 
     private function paypalMethod(
