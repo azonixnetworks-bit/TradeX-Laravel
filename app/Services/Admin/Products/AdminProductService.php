@@ -132,13 +132,14 @@ class AdminProductService
                 ];
 
                 if ($locked->isEducationPremium() && array_key_exists('coupon_input_visible', $data)) {
-                    $before += $locked->only(['coupon_input_visible', 'checkout_coupon_code', 'coupon_price_lkr_minor', 'coupon_usd_rate_lkr_minor', 'coupon_usdt_rate_lkr_minor']);
+                    $before += $locked->only(['coupon_input_visible', 'checkout_coupon_code', 'coupon_price_lkr_minor', 'coupon_discount_percent', 'coupon_usd_rate_lkr_minor', 'coupon_usdt_rate_lkr_minor']);
                     $locked->forceFill([
                         'coupon_input_visible' => (bool) $data['coupon_input_visible'],
                         'checkout_coupon_code' => strtoupper((string) ($data['checkout_coupon_code'] ?? '')) ?: null,
                         'coupon_price_lkr_minor' => isset($data['coupon_price_lkr'])
                             ? (int) round((float) $data['coupon_price_lkr'] * 100)
                             : null,
+                        'coupon_discount_percent' => $data['coupon_discount_percent'] ?? null,
                         'coupon_usd_rate_lkr_minor' => isset($data['coupon_usd_rate_lkr'])
                             ? (int) round((float) $data['coupon_usd_rate_lkr'] * 100)
                             : null,
@@ -199,7 +200,7 @@ class AdminProductService
                 ];
 
                 if (array_key_exists('coupon_input_visible', $before)) {
-                    $after += $locked->only(['coupon_input_visible', 'checkout_coupon_code', 'coupon_price_lkr_minor', 'coupon_usd_rate_lkr_minor', 'coupon_usdt_rate_lkr_minor']);
+                    $after += $locked->only(['coupon_input_visible', 'checkout_coupon_code', 'coupon_price_lkr_minor', 'coupon_discount_percent', 'coupon_usd_rate_lkr_minor', 'coupon_usdt_rate_lkr_minor']);
                     unset($before['checkout_coupon_code'], $after['checkout_coupon_code']);
                 }
 

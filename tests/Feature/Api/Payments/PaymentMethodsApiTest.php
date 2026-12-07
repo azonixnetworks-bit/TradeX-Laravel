@@ -320,6 +320,12 @@ class PaymentMethodsApiTest extends TestCase
         ]);
         $this->assertSame($buyer->referred_by_user_id, $buyer->fresh()->referred_by_user_id);
 
+        $product->forceFill(['coupon_discount_percent' => 50, 'coupon_price_lkr_minor' => null])->save();
+        $this->getJson('/api/v1/payments/methods?coupon_code=PRIVATE15&referral_code=PARTNER15')
+            ->assertOk()
+            ->assertJsonPath('data.coupon.applied', true)
+            ->assertJsonPath('data.coupon.price.amount', '17500.00');
+
         $product->forceFill(['coupon_input_visible' => false])->save();
         $this->withHeader('Idempotency-Key', 'test-coupon-bank-prepare-0002')
             ->postJson('/api/v1/payments/manual-orders', $payload)

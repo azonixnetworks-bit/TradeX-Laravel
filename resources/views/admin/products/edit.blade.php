@@ -4,6 +4,21 @@
 @section('page-title', 'Edit Product')
 
 @section('content')
+<style>
+    .product-edit-form { display:grid; gap:18px; width:100%; max-width:760px; }
+    .product-edit-form label { display:grid; gap:7px; min-width:0; }
+    .product-edit-form label > span { font-weight:600; }
+    .product-edit-form input, .product-edit-form select, .product-edit-form textarea {
+        box-sizing:border-box; width:100%; min-height:44px; padding:10px 12px; font:inherit;
+    }
+    .product-edit-form textarea { min-height:100px; resize:vertical; }
+    .product-edit-form small { line-height:1.45; }
+    .product-coupon-settings { min-width:0; margin:0; padding:14px 16px 16px; }
+    .product-coupon-settings legend { padding:0 6px; font-weight:700; }
+    .product-coupon-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 220px),1fr)); gap:14px; }
+    .product-coupon-settings:has(option[value="percentage"]:checked) .coupon-fixed,
+    .product-coupon-settings:has(option[value="fixed"]:checked) .coupon-percentage { display:none; }
+</style>
 <div class="page-header">
     <div>
         <div class="page-eyebrow">COMMERCIAL CATALOG</div>
@@ -43,7 +58,7 @@
         @csrf
         @method('PATCH')
 
-        <div style="display:grid;gap:16px;max-width:760px;">
+        <div class="product-edit-form">
             <label>
                 <span>Name</span>
                 <input
@@ -99,6 +114,10 @@
             </label>
 
             @if($product->isEducationPremium())
+                <fieldset class="panel product-coupon-settings">
+                    <legend>Checkout Coupon</legend>
+                    <p>Customers enter a valid referral code and a coupon. Set visibility for the mobile checkout here.</p>
+                    <div class="product-coupon-grid">
                 <label>
                     <span>Show Coupon Field in Mobile Checkout</span>
                     <select name="coupon_input_visible" style="width:100%;">
@@ -111,10 +130,24 @@
                     <input name="checkout_coupon_code" maxlength="30" value="{{ old('checkout_coupon_code', $product->checkout_coupon_code) }}" style="width:100%;">
                 </label>
                 <label>
+                    <span>Coupon pricing</span>
+                    @php($pricingMode = old('coupon_pricing_mode', $product->coupon_discount_percent === null ? 'fixed' : 'percentage'))
+                    <select name="coupon_pricing_mode">
+                        <option value="fixed" @selected($pricingMode === 'fixed')>Fixed final price (LKR)</option>
+                        <option value="percentage" @selected($pricingMode === 'percentage')>Percentage discount</option>
+                    </select>
+                </label>
+                <label class="coupon-percentage">
+                    <span>Coupon discount (%)</span>
+                    <input name="coupon_discount_percent" type="number" min="1" max="99" step="1"
+                        value="{{ old('coupon_discount_percent', $product->coupon_discount_percent) }}">
+                    <small>Applies to the LKR price after the referral discount.</small>
+                </label>
+                <label class="coupon-fixed">
                     <span>Final Coupon Price (LKR)</span>
                     <input name="coupon_price_lkr" type="number" min="0.01" max="9999999" step="0.01"
                         value="{{ old('coupon_price_lkr', $product->coupon_price_lkr_minor === null ? '' : number_format($product->coupon_price_lkr_minor / 100, 2, '.', '')) }}" style="width:100%;">
-                    <small>Requires a valid referral code. USD and USDT amounts use the rates below.</small>
+                    <small>Enter the final amount, for example 15000.00.</small>
                 </label>
                 @foreach(['usd' => 'USD', 'usdt' => 'USDT'] as $key => $currency)
                     @php($rate = $product->{'coupon_'.$key.'_rate_lkr_minor'})
@@ -124,6 +157,8 @@
                             value="{{ old('coupon_'.$key.'_rate_lkr', $rate === null ? '' : number_format($rate / 100, 2, '.', '')) }}" style="width:100%;">
                     </label>
                 @endforeach
+                    </div>
+                </fieldset>
             @endif
 
             <label>

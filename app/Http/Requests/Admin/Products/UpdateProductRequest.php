@@ -54,7 +54,9 @@ class UpdateProductRequest extends FormRequest
             ],
             'coupon_input_visible' => ['sometimes', 'boolean'],
             'checkout_coupon_code' => ['nullable', 'required_if:coupon_input_visible,1', 'string', 'max:30', 'regex:/^[A-Za-z0-9_-]+$/'],
-            'coupon_price_lkr' => ['nullable', 'required_if:coupon_input_visible,1', 'numeric', 'decimal:0,2', 'min:0.01', 'max:'.min(9999999, $couponLimit)],
+            'coupon_pricing_mode' => ['sometimes', 'in:fixed,percentage'],
+            'coupon_price_lkr' => ['exclude_if:coupon_pricing_mode,percentage', 'nullable', 'required_if:coupon_input_visible,1', 'numeric', 'decimal:0,2', 'min:0.01', 'max:'.min(9999999, $couponLimit)],
+            'coupon_discount_percent' => ['exclude_unless:coupon_pricing_mode,percentage', 'nullable', 'required_if:coupon_input_visible,1', 'integer', 'min:1', 'max:99'],
             'coupon_usd_rate_lkr' => ['nullable', 'required_if:coupon_input_visible,1', 'numeric', 'decimal:0,2', 'min:0.01', 'max:999999'],
             'coupon_usdt_rate_lkr' => ['nullable', 'required_if:coupon_input_visible,1', 'numeric', 'decimal:0,2', 'min:0.01', 'max:999999'],
             'is_active' => [

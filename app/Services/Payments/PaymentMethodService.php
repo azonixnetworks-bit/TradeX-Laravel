@@ -129,10 +129,14 @@ class PaymentMethodService
             : 0;
         $discountApplied = $discountPercent > 0;
         $couponCode = strtoupper(trim((string) $couponCode));
-        $couponPrice = (int) $product->coupon_price_lkr_minor;
         $lkrBase = (int) config('tradex_payments.product.education_premium.local_bank.amount_minor', 0);
         $couponVisible = (bool) $product->coupon_input_visible;
         $referralFactor = (100 - $discountPercent) / 100;
+        $referralLkrMinor = (int) round($lkrBase * $referralFactor);
+        $couponPercent = (int) $product->coupon_discount_percent;
+        $couponPrice = $couponPercent > 0
+            ? (int) round($referralLkrMinor * (100 - $couponPercent) / 100)
+            : (int) $product->coupon_price_lkr_minor;
         $couponRates = [
             'LKR' => 100,
             'USD' => (int) $product->coupon_usd_rate_lkr_minor,
@@ -144,7 +148,7 @@ class PaymentMethodService
         ));
         $couponApplied = $couponCode !== '' && $couponVisible && $referralValid
             && $couponPrice > 0 && $lkrBase > 0
-            && $couponPrice <= round($lkrBase * $referralFactor)
+            && $couponPrice <= $referralLkrMinor
             && in_array(true, array_column($couponMethods, 'available'), true)
             && hash_equals((string) $product->checkout_coupon_code, $couponCode);
 
