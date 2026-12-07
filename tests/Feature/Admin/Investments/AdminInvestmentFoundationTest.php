@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Admin\Investments;
 
+use App\Http\Controllers\Api\Investments\InvestmentController;
 use App\Models\AdminRole;
 use App\Models\AdminUser;
 use App\Models\Investment;
@@ -176,6 +177,20 @@ class AdminInvestmentFoundationTest extends TestCase
             ->assertSessionHasErrors('product_code');
 
         $this->assertDatabaseCount('investments', 0);
+    }
+
+    public function test_admin_can_show_and_hide_the_mobile_investments_card(): void
+    {
+        $visibility = app(InvestmentController::class);
+        $this->assertFalse($visibility->cardVisibility()->getData(true)['data']['visible']);
+
+        $this->actingAs($this->investmentAdmin(), 'admin');
+        $this->get(route('admin.investments.dashboard'))->assertSee('Save visibility');
+        foreach ([1, 0] as $visible) {
+            $this->patch(route('admin.investments.card-visibility.update'), ['visible' => $visible])
+                ->assertRedirect(route('admin.investments.dashboard'));
+            $this->assertSame((bool) $visible, $visibility->cardVisibility()->getData(true)['data']['visible']);
+        }
     }
 
     private function investmentAdmin(): AdminUser

@@ -7,6 +7,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class SystemSetting extends Model
 {
+    public const INVESTMENT_CARD_VISIBLE = 'investments.mobile_card_visible';
+
+    public static function investmentCardVisible(): bool
+    {
+        return static::query()->where('setting_key', self::INVESTMENT_CARD_VISIBLE)
+            ->value('value') === 'true';
+    }
+
     protected $table = 'system_settings';
 
     protected $fillable = [

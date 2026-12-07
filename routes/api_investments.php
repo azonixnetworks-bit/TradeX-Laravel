@@ -13,6 +13,7 @@ Route::middleware([
     ->name('api.v1.investments.')
     ->group(function (): void {
         Route::get('/', [InvestmentController::class, 'index'])->name('index');
+        Route::get('/card-visibility', [InvestmentController::class, 'cardVisibility'])->name('card-visibility');
         Route::post('/', [InvestmentController::class, 'store'])->name('store');
         Route::post('/{investment}/deposit', [InvestmentController::class, 'deposit'])
             ->whereUuid('investment')

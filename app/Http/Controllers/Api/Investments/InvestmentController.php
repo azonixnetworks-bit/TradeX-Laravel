@@ -8,6 +8,7 @@ use App\Models\InvestmentProduct;
 use App\Models\InvestmentRiskAcceptance;
 use App\Models\InvestmentTransaction;
 use App\Models\KycSubmission;
+use App\Models\SystemSetting;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,6 +19,14 @@ use Illuminate\Validation\Rule;
 
 class InvestmentController extends Controller
 {
+    public function cardVisibility(): JsonResponse
+    {
+        return response()->json([
+            'success' => true,
+            'data' => ['visible' => SystemSetting::investmentCardVisible()],
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
     public function index(Request $request): JsonResponse
     {
         $user = $this->user($request);

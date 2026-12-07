@@ -16,6 +16,20 @@
     @endif
 </div>
 
+@if($canChangeInvestmentCard)
+    <form class="panel" style="padding:16px;margin-bottom:18px;"
+        method="POST" action="{{ route('admin.investments.card-visibility.update') }}">
+        @csrf
+        @method('PATCH')
+        <label for="investment-card-visible">Investments card in the mobile Trade tab</label>
+        <select id="investment-card-visible" name="visible" style="min-height:40px;margin:0 8px;">
+            <option value="0" @selected(!$investmentCardVisible)>Hidden</option>
+            <option value="1" @selected($investmentCardVisible)>Visible</option>
+        </select>
+        <button class="primary-btn" type="submit">Save visibility</button>
+    </form>
+@endif
+
 <div class="user-stat-grid">
     <div class="user-stat-card">
         <span>Total Investments</span>

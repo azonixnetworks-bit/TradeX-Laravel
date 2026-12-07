@@ -26,6 +26,10 @@ Route::prefix('admin/investments')
             InvestmentDashboardController::class
         )->name('dashboard');
 
+        Route::patch('/card-visibility', [InvestmentDashboardController::class, 'updateCardVisibility'])
+            ->middleware('throttle:20,1')
+            ->name('card-visibility.update');
+
         Route::get(
             '/all',
             [InvestmentController::class, 'index']

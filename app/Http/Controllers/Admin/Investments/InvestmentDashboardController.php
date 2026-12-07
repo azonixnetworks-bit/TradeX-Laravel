@@ -8,6 +8,8 @@ use App\Models\Investment;
 use App\Models\InvestmentAgreement;
 use App\Models\InvestmentProduct;
 use App\Models\InvestmentTransaction;
+use App\Models\SystemSetting;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -95,9 +97,30 @@ class InvestmentDashboardController extends Controller
             'stats' => $stats,
             'products' => $products,
             'recentInvestments' => $recentInvestments,
+            'investmentCardVisible' => SystemSetting::investmentCardVisible(),
+            'canChangeInvestmentCard' => $admin->hasPermission('investments.update'),
             'canCreate' =>
                 $admin->hasPermission('investments.create'),
         ]);
+    }
+
+    public function updateCardVisibility(Request $request): RedirectResponse
+    {
+        $admin = $this->admin();
+        abort_unless($admin->hasPermission('investments.view') && $admin->hasPermission('investments.update'), 403);
+        $data = $request->validate(['visible' => ['required', 'boolean']]);
+
+        SystemSetting::query()->upsert([[
+            'setting_key' => SystemSetting::INVESTMENT_CARD_VISIBLE,
+            'group_name' => 'INVESTMENTS',
+            'value' => $data['visible'] ? 'true' : 'false',
+            'value_type' => 'boolean',
+            'version' => 1,
+            'updated_by_admin_id' => $admin->getKey(),
+        ]], ['setting_key'], ['value', 'updated_by_admin_id']);
+
+        return to_route('admin.investments.dashboard')
+            ->with('success', 'Mobile Investments card visibility saved.');
     }
 
     private function admin(): AdminUser
