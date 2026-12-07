@@ -66,21 +66,9 @@ class PhoneAuthService
         if ($challenge->failed_attempts >= 5) {
             throw new AuthApiException(429, 'OTP_ATTEMPTS_EXCEEDED', 'Request a new mobile verification code.');
         }
-        $user = User::query()->findOrFail($challenge->user_id);
-        $validCode = false;
-        if ($challenge->verification_method === 'TOTP') {
-            try {
-                $this->totp->consume($user, $otp);
-                $validCode = true;
-            } catch (AuthApiException $exception) {
-                if (! in_array($exception->apiCode, ['INVALID_TOTP', 'TOTP_REPLAYED'], true)) {
-                    throw $exception;
-                }
-            }
-        } else {
-            $validCode = filled($challenge->otp_hash)
-                && hash_equals((string) $challenge->otp_hash, hash('sha256', $otp));
-        }
+        // Signup verifies the phone before a user record is created.
+        $validCode = filled($challenge->otp_hash)
+            && hash_equals((string) $challenge->otp_hash, hash('sha256', $otp));
 
         if (! $validCode) {
             $challenge->increment('failed_attempts');

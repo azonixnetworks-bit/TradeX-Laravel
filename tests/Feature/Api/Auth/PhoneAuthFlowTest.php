@@ -6,6 +6,8 @@ use App\Models\PhoneAuthChallenge;
 use App\Models\PhoneLoginChallenge;
 use App\Models\User;
 use App\Models\UserDevice;
+use App\Services\Auth\Social\SocialIdentity;
+use App\Services\Auth\Social\SocialProviderVerifier;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -74,6 +76,56 @@ class PhoneAuthFlowTest extends TestCase
 
         $this->assertNotEmpty($login->json('data.access_token'));
         $this->assertNotEmpty($login->json('data.refresh_token'));
+    }
+
+    public function test_new_google_user_verifies_phone_before_account_creation(): void
+    {
+        config()->set('tradex_registration.delivery.whatsapp_driver', 'log');
+        $this->mock(SocialProviderVerifier::class)
+            ->shouldReceive('verify')->once()->with('google', 'test-google-credential')
+            ->andReturn(new SocialIdentity('google', 'new-subject', 'new@example.test', true, 'New User'));
+
+        $start = $this->postJson('/api/v1/auth/phone/start', [
+            'phone' => '+94770000003',
+            'country_code' => 'LK',
+        ])->assertCreated();
+
+        $credentials = [
+            'challenge_id' => $start->json('data.challenge_id'),
+            'challenge_token' => $start->json('data.challenge_token'),
+        ];
+        $challenge = PhoneAuthChallenge::query()->where('uuid', $credentials['challenge_id'])->firstOrFail();
+        $challenge->forceFill(['otp_hash' => hash('sha256', '123456')])->save();
+
+        $this->postJson('/api/v1/auth/phone/verify', [
+            ...$credentials,
+            'otp_code' => '654321',
+        ])->assertUnprocessable()->assertJsonPath('error.code', 'INVALID_MOBILE_OTP');
+
+        $this->postJson('/api/v1/auth/phone/verify', [
+            ...$credentials,
+            'otp_code' => '123456',
+        ])->assertOk()->assertJsonPath('data.next_action', 'ACCEPT_AGREEMENTS');
+        $this->assertDatabaseCount('users', 0);
+
+        $this->postJson('/api/v1/auth/phone/complete', [
+            ...$credentials,
+            'google_credential' => 'test-google-credential',
+            'accept_risk' => true,
+            'accept_disclaimer' => true,
+            'accept_terms' => true,
+            'installation_id' => '11111111-2222-4333-8444-555555555555',
+            'platform' => 'ANDROID',
+        ])->assertOk()->assertJsonStructure(['data' => ['access_token', 'refresh_token']]);
+
+        $user = User::query()->where('email', 'new@example.test')->firstOrFail();
+        $this->assertSame('+94770000003', $user->whatsapp_number);
+        $this->assertNotNull($user->whatsapp_verified_at);
+        $this->assertDatabaseHas('user_social_accounts', [
+            'user_id' => $user->getKey(),
+            'provider' => 'google',
+            'provider_user_id' => 'new-subject',
+        ]);
     }
 
     public function test_phone_completion_requires_confirmed_password(): void
