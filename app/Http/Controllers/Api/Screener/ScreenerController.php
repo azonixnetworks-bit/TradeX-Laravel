@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Screener\BinanceFuturesCatalogService;
 use App\Services\Screener\BinanceSpotCatalogService;
+use App\Services\Screener\CTraderDerivCatalogService;
 use App\Services\Screener\MarketBubbleService;
 use App\Services\Screener\ScreenerEngine;
 use App\Services\Screener\ScreenerHealthService;
@@ -84,7 +85,8 @@ class ScreenerController extends Controller
         ScreenerEngine $engine,
         BinanceSpotCatalogService $spotCatalog,
         BinanceFuturesCatalogService $futuresCatalog,
-        MarketBubbleService $bubbleService
+        MarketBubbleService $bubbleService,
+        CTraderDerivCatalogService $derivCatalog
     ): JsonResponse {
         $this->requireUser($request);
 
@@ -153,6 +155,17 @@ class ScreenerController extends Controller
             $market === 'CRYPTO' => (array) ($spotCatalog->catalog()['symbols'] ?? []),
             default => $engine->symbols($market),
         };
+
+        if ($market === 'DERIV' && config('tradex_screener.providers.deriv.enabled')) {
+            try {
+                $symbols = collect([...$symbols, ...$derivCatalog->catalog()['symbols']])
+                    ->unique(static fn (array $symbol): string => strtoupper($symbol['symbol']))
+                    ->values()
+                    ->all();
+            } catch (ScreenerProviderException) {
+                // Keep the configured instruments available if the catalog feed is down.
+            }
+        }
 
         if ($market === 'CRYPTO') {
             $marketBySymbol = [];

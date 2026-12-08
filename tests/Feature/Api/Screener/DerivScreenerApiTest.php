@@ -6,6 +6,7 @@ use App\Contracts\Screener\DerivWebSocketTransport;
 use App\Exceptions\ScreenerProviderException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Tests\Concerns\CreatesTradeXMobileSession;
 use Tests\TestCase;
 
@@ -41,6 +42,40 @@ class DerivScreenerApiTest extends TestCase
                 ],
             ]
         );
+    }
+
+    public function test_deriv_symbols_include_provider_synthetics_and_are_searchable(): void
+    {
+        config()->set('tradex_screener.providers.deriv.base_url', 'https://market-data.test');
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://market-data.test/api/deriv/prices' => Http::response([
+                'data' => [
+                    ['symbol' => 'Boom 1000 Index'],
+                    ['symbol' => 'Crash 500 Index'],
+                    ['symbol' => 'Jump 25 Index'],
+                    ['symbol' => 'Range Break 200 Index'],
+                ],
+            ]),
+        ]);
+        $token = $this->issueBoundToken($this->createApiUser());
+
+        $this->withToken($token)
+            ->getJson('/api/v1/screener/symbols?market=DERIV&page=1&per_page=10')
+            ->assertOk()
+            ->assertJsonCount(5, 'data.symbols')
+            ->assertJsonFragment(['symbol' => 'Boom 1000 Index'])
+            ->assertJsonFragment(['symbol' => 'Crash 500 Index'])
+            ->assertJsonFragment(['symbol' => 'Jump 25 Index'])
+            ->assertJsonFragment(['symbol' => 'Range Break 200 Index']);
+
+        $this->withToken($token)
+            ->getJson('/api/v1/screener/symbols?market=DERIV&page=1&per_page=10&search=range')
+            ->assertOk()
+            ->assertJsonPath('data.pagination.total', 1)
+            ->assertJsonPath('data.symbols.0.symbol', 'Range Break 200 Index');
+
+        Http::assertSentCount(1);
     }
 
     public function test_deriv_results_use_public_candle_history_and_internal_indicators(): void
