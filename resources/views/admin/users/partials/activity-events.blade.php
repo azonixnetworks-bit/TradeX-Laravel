@@ -68,7 +68,10 @@
 
         @if($activityEvents->hasPages())
             <div style="padding:18px 20px 0;">
-                {{ $activityEvents->links() }}
+                @include('admin.components.pagination', [
+                    'paginator' => $activityEvents,
+                    'showDirectionLabels' => true,
+                ])
             </div>
         @endif
     </section>

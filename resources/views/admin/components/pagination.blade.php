@@ -35,7 +35,7 @@
                     aria-label="Previous page"
                     title="Previous"
                 >
-                    ‹
+                    {{ ($showDirectionLabels ?? false) ? '‹ Previous' : '‹' }}
                 </span>
 
             @else
@@ -47,7 +47,7 @@
                     title="Previous"
                     rel="prev"
                 >
-                    ‹
+                    {{ ($showDirectionLabels ?? false) ? '‹ Previous' : '‹' }}
                 </a>
 
             @endif
@@ -171,7 +171,7 @@
                     title="Next"
                     rel="next"
                 >
-                    ›
+                    {{ ($showDirectionLabels ?? false) ? 'Next ›' : '›' }}
                 </a>
 
             @else
@@ -182,7 +182,7 @@
                     aria-label="Next page"
                     title="Next"
                 >
-                    ›
+                    {{ ($showDirectionLabels ?? false) ? 'Next ›' : '›' }}
                 </span>
 
             @endif
