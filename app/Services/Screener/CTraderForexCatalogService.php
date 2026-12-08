@@ -9,7 +9,7 @@ use Throwable;
 
 class CTraderForexCatalogService
 {
-    private const CACHE_KEY = 'tradex:screener:ctrader-forex-catalog:v1';
+    private const CACHE_KEY = 'tradex:screener:ctrader-forex-catalog:v2';
 
     public function catalog(): array
     {
@@ -52,6 +52,7 @@ class CTraderForexCatalogService
                     continue;
                 }
 
+                $price = $item['price'] ?? $item['ask'] ?? $item['bid'] ?? null;
                 $symbols[] = [
                     'symbol' => $name,
                     'provider_symbol' => $name,
@@ -61,6 +62,7 @@ class CTraderForexCatalogService
                     'quote_currency' => strlen($name) >= 6 ? substr($name, 3, 3) : '',
                     'logo_url' => '',
                     'enabled' => true,
+                    'price' => is_numeric($price) && (float) $price > 0 ? (float) $price : null,
                 ];
             }
 

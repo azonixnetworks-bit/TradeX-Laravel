@@ -59,6 +59,40 @@ class ScreenerApiTest extends TestCase
         );
     }
 
+    public function test_paginated_forex_catalog_includes_provider_quotes(): void
+    {
+        config()->set('tradex_screener.providers.forex_ctrader.enabled', true);
+        Http::fake([
+            '*/api/forex/prices' => Http::response([
+                'data' => [
+                    ['symbol' => 'EURUSD', 'price' => 1.15],
+                    ...array_map(
+                        static fn (string $symbol): array => ['symbol' => $symbol, 'ask' => 1.25],
+                        ['AUDCAD', 'AUDCHF', 'AUDJPY', 'AUDNZD', 'AUDUSD', 'CADCHF',
+                            'CADJPY', 'CHFJPY', 'EURAUD', 'EURCAD', 'EURCHF']
+                    ),
+                ],
+            ]),
+        ]);
+
+        $token = $this->issueBoundToken($this->createApiUser());
+        $path = '/api/v1/screener/symbols?market=FOREX&per_page=10&page=';
+        $this->withToken($token)->getJson($path.'1')->assertOk()
+            ->assertJsonCount(10, 'data.symbols')
+            ->assertJsonPath('data.symbols.0.name', 'Euro / US Dollar')
+            ->assertJsonPath('data.symbols.0.price', 1.15)
+            ->assertJsonPath('data.pagination.total', 12)
+            ->assertJsonPath('data.pagination.has_more', true);
+
+        $this->withToken($token)->getJson($path.'2')->assertOk()
+            ->assertJsonCount(2, 'data.symbols')
+            ->assertJsonPath('data.symbols.0.symbol', 'EURCAD')
+            ->assertJsonPath('data.symbols.0.price', 1.25)
+            ->assertJsonPath('data.pagination.has_more', false);
+
+        Http::assertSentCount(1);
+    }
+
     public function test_screener_requires_mobile_authentication(): void
     {
         $this->getJson(

@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\Screener\BinanceFuturesCatalogService;
 use App\Services\Screener\BinanceSpotCatalogService;
 use App\Services\Screener\CTraderDerivCatalogService;
+use App\Services\Screener\CTraderForexCatalogService;
 use App\Services\Screener\MarketBubbleService;
 use App\Services\Screener\ScreenerEngine;
 use App\Services\Screener\ScreenerHealthService;
@@ -86,7 +87,8 @@ class ScreenerController extends Controller
         BinanceSpotCatalogService $spotCatalog,
         BinanceFuturesCatalogService $futuresCatalog,
         MarketBubbleService $bubbleService,
-        CTraderDerivCatalogService $derivCatalog
+        CTraderDerivCatalogService $derivCatalog,
+        CTraderForexCatalogService $forexCatalog
     ): JsonResponse {
         $this->requireUser($request);
 
@@ -164,6 +166,25 @@ class ScreenerController extends Controller
                     ->all();
             } catch (ScreenerProviderException) {
                 // Keep the configured instruments available if the catalog feed is down.
+            }
+        }
+
+        if ($market === 'FOREX'
+            && $request->hasAny(['page', 'per_page', 'search'])
+            && config('tradex_screener.providers.forex_ctrader.enabled')
+        ) {
+            try {
+                $providerSymbols = collect($forexCatalog->catalog()['symbols'])
+                    ->keyBy(static fn (array $symbol): string => strtoupper($symbol['symbol']));
+                foreach ($symbols as $index => $symbol) {
+                    $providerSymbol = $providerSymbols->pull(strtoupper($symbol['symbol']));
+                    if (isset($providerSymbol['price'])) {
+                        $symbols[$index]['price'] = $providerSymbol['price'];
+                    }
+                }
+                $symbols = [...$symbols, ...$providerSymbols->values()->all()];
+            } catch (ScreenerProviderException) {
+                // Keep the configured instruments available during a provider outage.
             }
         }
 
