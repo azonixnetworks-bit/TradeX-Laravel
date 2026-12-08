@@ -18,7 +18,8 @@ class PaymentMethodService
             $runtimeGate,
         private readonly ProductCatalogService
             $products,
-        private readonly RegistrationReferralValidator $referrals
+        private readonly RegistrationReferralValidator $referrals,
+        private readonly ManualPaymentAccountCatalogService $manualAccounts
     ) {
     }
 
@@ -129,8 +130,8 @@ class PaymentMethodService
             : 0;
         $discountApplied = $discountPercent > 0;
         $couponCode = strtoupper(trim((string) $couponCode));
-        $lkrBase = (int) config('tradex_payments.product.education_premium.local_bank.amount_minor', 0);
         $couponVisible = (bool) $product->coupon_input_visible;
+        $lkrBase = $couponVisible && $couponCode !== '' ? $this->manualAccounts->couponBankBaseMinor() : 0;
         $referralFactor = (100 - $discountPercent) / 100;
         $referralLkrMinor = (int) round($lkrBase * $referralFactor);
         $couponPercent = (int) $product->coupon_discount_percent;
@@ -146,6 +147,9 @@ class PaymentMethodService
             $method['code'] !== PaymentOrder::PROVIDER_CRYPTO_MANUAL
             && ($couponRates[$method['amount']['currency']] ?? 0) > 0
         ));
+        if ($couponVisible && $couponCode !== '' && $referralValid) {
+            $couponMethods = $this->couponManualMethods($user, $product, $couponMethods, $couponRates);
+        }
         $couponApplied = $couponCode !== '' && $couponVisible && $referralValid
             && $couponPrice > 0 && $lkrBase > 0
             && $couponPrice <= $referralLkrMinor
@@ -291,6 +295,35 @@ class PaymentMethodService
         $scaled = $lkrMinor * (10 ** $this->money->scaleForCurrency($currency));
 
         return max(1, intdiv($scaled + intdiv($rateLkrMinor, 2), $rateLkrMinor));
+    }
+
+    private function couponManualMethods(User $user, Product $product, array $methods, array $rates): array
+    {
+        $methods = array_column($methods, null, 'code');
+        foreach ($this->manualAccounts->forUser($user)['accounts'] as $account) {
+            $currency = strtoupper((string) data_get($account, 'tender.currency'));
+            $isBank = $account['type'] === PaymentReceivingAccount::TYPE_BANK && $currency === 'LKR';
+            $isUsdt = $currency === 'USDT' && ($account['network'] ?? null) === 'TRC20';
+            if ((! $isBank && ! $isUsdt) || ($rates[$currency] ?? 0) <= 0) {
+                continue;
+            }
+            $provider = $isBank ? PaymentOrder::PROVIDER_LOCAL_BANK : PaymentOrder::PROVIDER_USDT_TRC20;
+            $feature = $isBank ? 'local_bank' : 'usdt_trc20';
+            $amount = $this->money->decimalToMinor((string) $account['tender']['amount'], $currency);
+            if ($amount <= 0 || ! $product->is_active || ! config("tradex_payments.{$feature}.enabled", true)) {
+                continue;
+            }
+            $methods[$provider] = [
+                'code' => $provider,
+                'display_name' => $isBank ? 'Local Bank Deposit' : 'USDT TRC20',
+                'mode' => 'MANUAL_REVIEW',
+                'available' => true,
+                'amount' => $this->money->present($amount, $currency),
+                'create_endpoint' => 'POST /api/v1/payments/manual-orders',
+            ];
+        }
+
+        return array_values($methods);
     }
 
     private function paypalMethod(

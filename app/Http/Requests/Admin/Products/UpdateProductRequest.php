@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Admin\Products;
 
 use App\Models\AdminUser;
+use App\Services\Payments\ManualPaymentAccountCatalogService;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateProductRequest extends FormRequest
@@ -22,11 +23,11 @@ class UpdateProductRequest extends FormRequest
 
     public function rules(): array
     {
-        $lkrBase = (int) config('tradex_payments.product.education_premium.local_bank.amount_minor', 0);
         $product = $this->route('product');
         $referralPercent = (int) $this->input('referral_discount_percent', $product?->referral_discount_percent ?? 0);
         $couponLimit = $this->boolean('coupon_input_visible')
-            ? round($lkrBase * (100 - max(0, min(99, $referralPercent))) / 100) / 100
+            ? round(app(ManualPaymentAccountCatalogService::class)->couponBankBaseMinor()
+                * (100 - max(0, min(99, $referralPercent))) / 100) / 100
             : 9999999;
 
         return [

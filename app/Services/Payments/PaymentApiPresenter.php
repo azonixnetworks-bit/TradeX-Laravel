@@ -118,46 +118,51 @@ class PaymentApiPresenter
             'type' => $snapshot['type'] ?? null,
             'display_name' =>
                 $snapshot['display_name'] ?? null,
-            'amount' => [
-                'currency' =>
-                    (string) (
-                        $snapshot['currency']
-                        ?? $order->currency
-                    ),
-                'amount_minor' =>
-                    (int) (
-                        $snapshot['amount_minor']
-                        ?? $order->amount_minor
-                    ),
-                'scale' =>
-                    (int) (
-                        $snapshot['amount_scale']
-                        ?? (
-                            strtoupper(
+            'amount' => in_array($order->provider, [
+                PaymentOrder::PROVIDER_LOCAL_BANK,
+                PaymentOrder::PROVIDER_USDT_TRC20,
+            ], true)
+                ? $this->money->present((int) $order->amount_minor, (string) $order->currency)
+                : [
+                    'currency' =>
+                        (string) (
+                            $snapshot['currency']
+                            ?? $order->currency
+                        ),
+                    'amount_minor' =>
+                        (int) (
+                            $snapshot['amount_minor']
+                            ?? $order->amount_minor
+                        ),
+                    'scale' =>
+                        (int) (
+                            $snapshot['amount_scale']
+                            ?? (
+                                strtoupper(
+                                    (string) (
+                                        $snapshot['currency']
+                                        ?? $order->currency
+                                    )
+                                ) === 'USDT'
+                                    ? 6
+                                    : 2
+                            )
+                        ),
+                    'amount' =>
+                        (string) (
+                            $snapshot['amount']
+                            ?? $this->money->present(
+                                (int) (
+                                    $snapshot['amount_minor']
+                                    ?? $order->amount_minor
+                                ),
                                 (string) (
                                     $snapshot['currency']
                                     ?? $order->currency
                                 )
-                            ) === 'USDT'
-                                ? 6
-                                : 2
-                        )
-                    ),
-                'amount' =>
-                    (string) (
-                        $snapshot['amount']
-                        ?? $this->money->present(
-                            (int) (
-                                $snapshot['amount_minor']
-                                ?? $order->amount_minor
-                            ),
-                            (string) (
-                                $snapshot['currency']
-                                ?? $order->currency
-                            )
-                        )['amount']
-                    ),
-            ],
+                            )['amount']
+                        ),
+                ],
             'instructions' =>
                 $snapshot['instructions'] ?? null,
         ];

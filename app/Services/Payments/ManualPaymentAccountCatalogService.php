@@ -74,13 +74,26 @@ class ManualPaymentAccountCatalogService
         return $account;
     }
 
+    public function couponBankBaseMinor(): int
+    {
+        $activeTender = $this->eligibleQuery('LK')
+            ->where('type', PaymentReceivingAccount::TYPE_BANK)
+            ->where('currency', 'LKR')
+            ->where('tender_amount_minor', '>', 0)
+            ->value('tender_amount_minor');
+
+        return (int) ($activeTender ?? config(
+            'tradex_payments.product.education_premium.local_bank.amount_minor',
+            0
+        ));
+    }
+
     private function eligibleQuery(
-        User $user
+        User|string $user
     ) {
         $country =
             strtoupper(
-                (string) $user
-                    ->country_code
+                $user instanceof User ? (string) $user->country_code : $user
             );
 
         return PaymentReceivingAccount::query()

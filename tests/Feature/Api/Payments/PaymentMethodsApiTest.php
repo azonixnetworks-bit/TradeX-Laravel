@@ -258,7 +258,7 @@ class PaymentMethodsApiTest extends TestCase
         config()->set('tradex_payments.usdt_trc20.enabled', true);
         config()->set('tradex_payments.usdt_trc20.wallet_address', 'TTradeXMerchantWallet123456789');
         config()->set('tradex_payments.product.education_premium.usdt_trc20.amount_minor', 150000000);
-        config()->set('tradex_payments.product.education_premium.local_bank.amount_minor', 5000000);
+        config()->set('tradex_payments.product.education_premium.local_bank.amount_minor', 0);
 
         $product = Product::where('code', Product::CODE_EDUCATION_PREMIUM)->firstOrFail();
         $product->forceFill([
@@ -312,7 +312,10 @@ class PaymentMethodsApiTest extends TestCase
         ];
         $this->withHeader('Idempotency-Key', 'test-coupon-bank-prepare-0001')
             ->postJson('/api/v1/payments/manual-orders', $payload)
-            ->assertCreated();
+            ->assertCreated()
+            ->assertJsonPath('data.amount.amount_minor', 1500000)
+            ->assertJsonPath('data.manual_payment.amount.currency', 'LKR')
+            ->assertJsonPath('data.manual_payment.amount.amount', '15000.00');
         $this->assertDatabaseHas('payment_orders', [
             'user_id' => $buyer->getKey(),
             'currency' => 'LKR',
