@@ -30,7 +30,7 @@ class EmailAuthService
             'password_hash' => Hash::make($password), 'otp_hash' => hash('sha256', $code),
             'token_hash' => hash('sha256', $token), 'expires_at' => now()->addMinutes(10),
         ]);
-        $this->delivery->sendEmail($email, $code);
+        $this->delivery->sendSignupEmail($email, $code);
         return ['challenge_id' => $challenge->uuid, 'challenge_token' => $token, 'email' => $email, 'expires_at' => $challenge->expires_at->toISOString(), 'next_action' => 'VERIFY_EMAIL_OTP'];
     }
 

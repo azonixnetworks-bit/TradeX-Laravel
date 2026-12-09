@@ -23,6 +23,16 @@ class RegistrationOtpDeliveryService
         string $email,
         string $code
     ): void {
+        $this->deliverEmail($email, $code, branded: true);
+    }
+
+    public function sendSignupEmail(string $email, string $code): void
+    {
+        $this->deliverEmail($email, $code, branded: false);
+    }
+
+    private function deliverEmail(string $email, string $code, bool $branded): void
+    {
         $driver = strtolower(
             (string) config(
                 'tradex_registration.delivery.email_driver',
@@ -56,7 +66,7 @@ class RegistrationOtpDeliveryService
         }
 
         try {
-            $displayCode = BrandedEmailOtp::format($code);
+            $displayCode = $branded ? BrandedEmailOtp::format($code) : $code;
 
             $this->sendBrandedEmail(
                 email: $email,
