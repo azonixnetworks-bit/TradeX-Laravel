@@ -93,6 +93,31 @@ class ScreenerApiTest extends TestCase
         Http::assertSentCount(1);
     }
 
+    public function test_international_stock_catalog_includes_ctrader_equities_across_pages(): void
+    {
+        Http::fake();
+        $token = $this->issueBoundToken($this->createApiUser());
+        $path = '/api/v1/screener/symbols?market=STOCKS&region=INTERNATIONAL&per_page=10';
+        $symbols = [];
+        for ($page = 1; $page <= 6; $page++) {
+            $data = $this->withToken($token)->getJson($path.'&page='.$page)
+                ->assertOk()
+                ->assertJsonPath('data.pagination.current_page', $page)
+                ->assertJsonPath('data.pagination.has_more', $page < 6)
+                ->json('data');
+            $symbols = [...$symbols, ...array_column($data['symbols'], 'symbol')];
+        }
+
+        $this->assertCount(59, $symbols);
+        $this->assertSame($symbols, array_values(array_unique($symbols)));
+        $this->assertContains('AAPL', $symbols);
+        $this->assertContains('AIR', $symbols);
+        $this->assertContains('GOOG', $symbols);
+        $this->assertNotContains('VIXUSD', $symbols);
+        $this->assertNotContains('SPY.US', $symbols);
+        Http::assertNothingSent();
+    }
+
     public function test_screener_requires_mobile_authentication(): void
     {
         $this->getJson(

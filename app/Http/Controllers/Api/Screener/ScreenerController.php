@@ -232,6 +232,21 @@ class ScreenerController extends Controller
         }
 
         if ($market === 'STOCKS') {
+            if ($region === 'INTERNATIONAL') {
+                $registered = array_fill_keys(array_column($symbols, 'symbol'), true);
+                foreach (config('tradex_ctrader_international_stocks', []) as $symbol => $name) {
+                    if (isset($registered[$symbol])) {
+                        continue;
+                    }
+
+                    $symbols[] = [
+                        'symbol' => $symbol,
+                        'name' => $name,
+                        'region' => 'INTERNATIONAL',
+                    ];
+                }
+            }
+
             $symbols = array_values(array_filter(
                 $symbols,
                 static function (array $symbol) use ($region, $exchange): bool {
