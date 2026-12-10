@@ -41,8 +41,8 @@ class InstrumentCatalogSyncTest extends TestCase
         $this->artisan('tradex:instruments:sync --group=equities')->assertSuccessful();
         $this->artisan('tradex:instruments:sync --group=equities')->assertSuccessful();
         $this->assertSame(4, DB::table('screener_instruments')
-            ->where('source', '!=', 'configured')->count());
-        $this->assertDatabaseHas('screener_instruments', ['source' => 'configured', 'market' => 'STOCKS']);
+            ->where('source', 'not like', 'configured%')->count());
+        $this->assertDatabaseHas('screener_instruments', ['source' => 'configured_india', 'market' => 'STOCKS']);
         $this->withToken($this->issueBoundToken($this->createApiUser()));
 
         foreach ([
@@ -104,6 +104,10 @@ class InstrumentCatalogSyncTest extends TestCase
             ['india', 'Asia/Kolkata', '09:15', true],
             ['india', 'Asia/Kolkata', '15:15', true],
             ['india', 'Asia/Kolkata', '15:30', false],
+            ['us', 'America/New_York', '09:15', false],
+            ['us', 'America/New_York', '09:30', true],
+            ['us', 'America/New_York', '15:45', true],
+            ['us', 'America/New_York', '16:00', false],
         ] as [$group, $zone, $time, $expected]) {
             $event = $events->first(fn ($event) => str_contains($event->command ?? '', 'tradex:instruments:sync --group='.$group));
             $this->assertNotNull($event);
@@ -113,6 +117,23 @@ class InstrumentCatalogSyncTest extends TestCase
             $this->assertFalse($event->isDue($this->app) && $event->filtersPass($this->app));
         }
         $this->travelBack();
+    }
+
+    public function test_us_sync_does_not_refresh_other_exchanges(): void
+    {
+        Http::preventStrayRequests();
+        $this->artisan('tradex:instruments:sync --group=us')->assertSuccessful();
+
+        $this->assertDatabaseHas('screener_instruments', [
+            'source' => 'configured_us', 'exchange' => 'NASDAQ', 'symbol' => 'AAPL',
+        ]);
+        $this->assertDatabaseHas('screener_instruments', [
+            'source' => 'configured_us', 'exchange' => 'NYSE',
+        ]);
+        $this->assertDatabaseMissing('screener_instruments', ['region' => 'INDIA']);
+        $this->assertDatabaseMissing('screener_instruments', ['region' => 'SRI_LANKA']);
+        $this->assertDatabaseMissing('screener_instruments', ['source' => 'configured_broker']);
+        Http::assertNothingSent();
     }
 
     public function test_incomplete_snapshots_keep_the_previous_catalog(): void

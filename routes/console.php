@@ -170,6 +170,14 @@ Schedule::command('tradex:instruments:sync --group=india')
         && now('Asia/Kolkata')->format('H:i') < '15:30')
     ->withoutOverlapping(15);
 
+Schedule::command('tradex:instruments:sync --group=us')
+    ->everyFifteenMinutes()
+    ->weekdays()
+    ->timezone('America/New_York')
+    ->when(fn (): bool => now('America/New_York')->format('H:i') >= '09:30'
+        && now('America/New_York')->format('H:i') < '16:00')
+    ->withoutOverlapping(15);
+
 Schedule::command('tradex:instruments:sync --group=markets')
     ->everyFifteenMinutes()
     ->withoutOverlapping(15);

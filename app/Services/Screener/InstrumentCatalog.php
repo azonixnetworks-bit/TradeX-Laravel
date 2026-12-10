@@ -23,7 +23,7 @@ class InstrumentCatalog
 
         return DB::table('screener_instruments')
             ->where(['market' => $market, 'segment' => $segment, 'active' => true])
-            ->orderByRaw("CASE WHEN source = 'configured' THEN 0 ELSE 1 END")
+            ->orderByRaw("CASE WHEN source LIKE 'configured%' THEN 0 ELSE 1 END")
             ->orderBy('source')
             ->orderBy('symbol')
             ->get()
