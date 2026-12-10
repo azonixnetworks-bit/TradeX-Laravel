@@ -1,0 +1,130 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Services\Screener\BinanceFuturesCatalogService;
+use App\Services\Screener\BinanceSpotCatalogService;
+use App\Services\Screener\CTraderCommodityCatalogService;
+use App\Services\Screener\CTraderDerivCatalogService;
+use App\Services\Screener\CTraderForexCatalogService;
+use App\Services\Screener\InstrumentCatalog;
+use App\Services\Screener\InstrumentListingSources;
+use App\Services\Screener\ScreenerEngine;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
+use RuntimeException;
+use Throwable;
+
+class SyncInstrumentCatalogCommand extends Command
+{
+    protected $signature = 'tradex:instruments:sync {--group=all : all, equities, or markets}';
+
+    protected $description = 'Sync the Screener instrument catalog from configured and exchange sources';
+
+    public function handle(InstrumentCatalog $catalog, InstrumentListingSources $listings, ScreenerEngine $engine): int
+    {
+        $group = $this->option('group');
+        if (! in_array($group, ['all', 'equities', 'markets'], true)) {
+            $this->error('Invalid sync group.');
+
+            return self::INVALID;
+        }
+
+        if (! $catalog->available()) {
+            $this->warn('Instrument catalog migration is pending.');
+
+            return self::FAILURE;
+        }
+
+        $lock = Cache::lock('tradex:screener:instrument-catalog-sync', 900);
+        if (! $lock->get()) {
+            $this->warn('An instrument catalog sync is already running.');
+
+            return self::SUCCESS;
+        }
+
+        try {
+            $jobs = [];
+            if ($group !== 'markets') {
+                $jobs[] = ['cse', 'STOCKS', '', fn () => $listings->cse()];
+                $jobs[] = ['nse_main', 'STOCKS', '', fn () => $listings->nse()];
+                $jobs[] = ['nse_sme', 'STOCKS', '', fn () => $listings->nse(sme: true)];
+                $jobs[] = ['bse', 'STOCKS', '', fn () => $listings->bse()];
+            }
+
+            if ($group !== 'equities') {
+                foreach (['FOREX', 'DERIV', 'COMMODITY', 'INDICES'] as $market) {
+                    $jobs[] = ['configured', $market, '', fn () => $this->configuredMarket($engine, $market)];
+                }
+                $jobs[] = ['configured', 'STOCKS', '', fn () => $this->configuredStocks($engine)];
+                $jobs[] = ['binance', 'CRYPTO', 'SPOT', fn () => $this->freshBinance(app(BinanceSpotCatalogService::class)->catalog())];
+                $jobs[] = ['binance', 'CRYPTO', 'FUTURES', fn () => $this->freshBinance(app(BinanceFuturesCatalogService::class)->catalog())];
+
+                foreach ([
+                    ['forex_ctrader', 'FOREX', CTraderForexCatalogService::class],
+                    ['commodity_ctrader', 'COMMODITY', CTraderCommodityCatalogService::class],
+                    ['deriv', 'DERIV', CTraderDerivCatalogService::class],
+                ] as [$provider, $market, $service]) {
+                    if (config('tradex_screener.providers.'.$provider.'.enabled')) {
+                        $jobs[] = [$provider, $market, '', fn () => app($service)->catalog()['symbols']];
+                    }
+                }
+            }
+
+            $failed = false;
+            foreach ($jobs as [$source, $market, $segment, $load]) {
+                try {
+                    $count = $catalog->replaceSource($source, $market, $segment, $load());
+                    $this->info(trim("$source $market $segment").": $count instruments");
+                } catch (Throwable $exception) {
+                    report($exception);
+                    $this->warn(trim("$source $market $segment").': refresh failed; previous catalog retained.');
+                    $failed = true;
+                }
+            }
+
+            return $failed ? self::FAILURE : self::SUCCESS;
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function freshBinance(array $catalog): array
+    {
+        if (! in_array($catalog['source'] ?? null, ['BINANCE_LIVE', 'BINANCE_CACHE'], true)) {
+            throw new RuntimeException('Binance did not return a fresh or cached exchange catalog.');
+        }
+
+        return $catalog['symbols'] ?? [];
+    }
+
+    private function configuredMarket(ScreenerEngine $engine, string $market): array
+    {
+        $symbols = $engine->symbols($market);
+        if ($market !== 'FOREX') {
+            return $symbols;
+        }
+
+        $registered = array_fill_keys(array_column($symbols, 'symbol'), true);
+        foreach ((array) config('ic_markets_forex.instruments', []) as $symbol => $metadata) {
+            if (! isset($registered[$symbol])) {
+                $symbols[] = ['symbol' => $symbol, ...$metadata];
+            }
+        }
+
+        return $symbols;
+    }
+
+    private function configuredStocks(ScreenerEngine $engine): array
+    {
+        $symbols = $engine->symbols('STOCKS');
+        $registered = array_fill_keys(array_column($symbols, 'symbol'), true);
+        foreach ((array) config('tradex_ctrader_international_stocks', []) as $symbol => $name) {
+            if (! isset($registered[$symbol])) {
+                $symbols[] = ['symbol' => $symbol, 'name' => $name, 'region' => 'INTERNATIONAL'];
+            }
+        }
+
+        return $symbols;
+    }
+}

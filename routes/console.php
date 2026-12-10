@@ -153,3 +153,11 @@ Schedule::command('tradex:economic-news:sync')
             false
         )
     );
+
+Schedule::command('tradex:instruments:sync --group=equities')
+    ->dailyAt('03:07')
+    ->withoutOverlapping(15);
+
+Schedule::command('tradex:instruments:sync --group=markets')
+    ->everyFifteenMinutes()
+    ->withoutOverlapping(15);

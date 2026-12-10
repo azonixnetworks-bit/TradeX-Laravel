@@ -9,6 +9,7 @@ use App\Services\Screener\BinanceFuturesCatalogService;
 use App\Services\Screener\BinanceSpotCatalogService;
 use App\Services\Screener\CTraderDerivCatalogService;
 use App\Services\Screener\CTraderForexCatalogService;
+use App\Services\Screener\InstrumentCatalog;
 use App\Services\Screener\MarketBubbleService;
 use App\Services\Screener\ScreenerEngine;
 use App\Services\Screener\ScreenerHealthService;
@@ -88,7 +89,8 @@ class ScreenerController extends Controller
         BinanceFuturesCatalogService $futuresCatalog,
         MarketBubbleService $bubbleService,
         CTraderDerivCatalogService $derivCatalog,
-        CTraderForexCatalogService $forexCatalog
+        CTraderForexCatalogService $forexCatalog,
+        InstrumentCatalog $instrumentCatalog
     ): JsonResponse {
         $this->requireUser($request);
 
@@ -152,10 +154,12 @@ class ScreenerController extends Controller
         $validator->validate();
 
         $segment = $this->cryptoSegment($request, $market);
+        $stored = $instrumentCatalog->symbols($market, $market === 'CRYPTO' ? $segment : '');
         $symbols = match (true) {
+            $market === 'CRYPTO' && $stored !== [] => $instrumentCatalog->merge($market, $stored),
             $market === 'CRYPTO' && $segment === 'FUTURES' => (array) ($futuresCatalog->catalog()['symbols'] ?? []),
             $market === 'CRYPTO' => (array) ($spotCatalog->catalog()['symbols'] ?? []),
-            default => $engine->symbols($market),
+            default => $instrumentCatalog->merge($market, $engine->symbols($market), $stored),
         };
 
         if ($market === 'DERIV' && config('tradex_screener.providers.deriv.enabled')) {
@@ -279,6 +283,8 @@ class ScreenerController extends Controller
                         (string) ($symbol['symbol'] ?? ''),
                         (string) ($symbol['name'] ?? ''),
                         (string) ($symbol['base_currency'] ?? ''),
+                        (string) ($symbol['provider_symbol'] ?? ''),
+                        ...array_filter((array) ($symbol['aliases'] ?? []), 'is_string'),
                     ])), $needle)
             ));
             $currentPage = max(1, (int) ($page ?? 1));
