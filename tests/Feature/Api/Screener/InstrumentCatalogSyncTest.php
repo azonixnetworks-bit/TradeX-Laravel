@@ -5,7 +5,10 @@ namespace Tests\Feature\Api\Screener;
 use App\Services\Screener\BinanceFuturesCatalogService;
 use App\Services\Screener\BinanceSpotCatalogService;
 use App\Services\Screener\InstrumentCatalog;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 use Tests\Concerns\CreatesTradeXMobileSession;
@@ -37,7 +40,9 @@ class InstrumentCatalogSyncTest extends TestCase
 
         $this->artisan('tradex:instruments:sync --group=equities')->assertSuccessful();
         $this->artisan('tradex:instruments:sync --group=equities')->assertSuccessful();
-        $this->assertDatabaseCount('screener_instruments', 4);
+        $this->assertSame(4, DB::table('screener_instruments')
+            ->where('source', '!=', 'configured')->count());
+        $this->assertDatabaseHas('screener_instruments', ['source' => 'configured', 'market' => 'STOCKS']);
         $this->withToken($this->issueBoundToken($this->createApiUser()));
 
         foreach ([
@@ -73,7 +78,8 @@ class InstrumentCatalogSyncTest extends TestCase
             ]]);
 
         $this->artisan('tradex:instruments:sync --group=markets')->assertSuccessful();
-        foreach (['INDICES', 'FOREX', 'DERIV', 'COMMODITY', 'STOCKS'] as $market) {
+        $this->assertDatabaseMissing('screener_instruments', ['market' => 'STOCKS']);
+        foreach (['INDICES', 'FOREX', 'DERIV', 'COMMODITY'] as $market) {
             $this->assertDatabaseHas('screener_instruments', ['market' => $market, 'source' => 'configured']);
         }
 
@@ -84,6 +90,29 @@ class InstrumentCatalogSyncTest extends TestCase
                 ->assertJsonPath('data.symbols.0.symbol', 'NEWUSDT')
                 ->assertJsonPath('data.symbols.0.name', $name);
         }
+    }
+
+    public function test_stock_schedule_runs_only_during_regular_weekday_sessions(): void
+    {
+        $events = collect(app(Schedule::class)->events());
+        foreach ([
+            ['cse', 'Asia/Colombo', '09:15', false],
+            ['cse', 'Asia/Colombo', '09:30', true],
+            ['cse', 'Asia/Colombo', '14:15', true],
+            ['cse', 'Asia/Colombo', '14:30', false],
+            ['india', 'Asia/Kolkata', '09:00', false],
+            ['india', 'Asia/Kolkata', '09:15', true],
+            ['india', 'Asia/Kolkata', '15:15', true],
+            ['india', 'Asia/Kolkata', '15:30', false],
+        ] as [$group, $zone, $time, $expected]) {
+            $event = $events->first(fn ($event) => str_contains($event->command ?? '', 'tradex:instruments:sync --group='.$group));
+            $this->assertNotNull($event);
+            $this->travelTo(Carbon::parse('2026-12-10 '.$time, $zone));
+            $this->assertSame($expected, $event->isDue($this->app) && $event->filtersPass($this->app), "$group $time");
+            $this->travelTo(Carbon::parse('2026-12-12 '.$time, $zone));
+            $this->assertFalse($event->isDue($this->app) && $event->filtersPass($this->app));
+        }
+        $this->travelBack();
     }
 
     public function test_incomplete_snapshots_keep_the_previous_catalog(): void

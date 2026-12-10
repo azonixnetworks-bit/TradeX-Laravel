@@ -154,8 +154,20 @@ Schedule::command('tradex:economic-news:sync')
         )
     );
 
-Schedule::command('tradex:instruments:sync --group=equities')
-    ->dailyAt('03:07')
+Schedule::command('tradex:instruments:sync --group=cse')
+    ->everyFifteenMinutes()
+    ->weekdays()
+    ->timezone('Asia/Colombo')
+    ->when(fn (): bool => now('Asia/Colombo')->format('H:i') >= '09:30'
+        && now('Asia/Colombo')->format('H:i') < '14:30')
+    ->withoutOverlapping(15);
+
+Schedule::command('tradex:instruments:sync --group=india')
+    ->everyFifteenMinutes()
+    ->weekdays()
+    ->timezone('Asia/Kolkata')
+    ->when(fn (): bool => now('Asia/Kolkata')->format('H:i') >= '09:15'
+        && now('Asia/Kolkata')->format('H:i') < '15:30')
     ->withoutOverlapping(15);
 
 Schedule::command('tradex:instruments:sync --group=markets')

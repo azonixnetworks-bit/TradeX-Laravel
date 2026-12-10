@@ -17,14 +17,14 @@ use Throwable;
 
 class SyncInstrumentCatalogCommand extends Command
 {
-    protected $signature = 'tradex:instruments:sync {--group=all : all, equities, or markets}';
+    protected $signature = 'tradex:instruments:sync {--group=all : all, equities, cse, india, or markets}';
 
     protected $description = 'Sync the Screener instrument catalog from configured and exchange sources';
 
     public function handle(InstrumentCatalog $catalog, InstrumentListingSources $listings, ScreenerEngine $engine): int
     {
         $group = $this->option('group');
-        if (! in_array($group, ['all', 'equities', 'markets'], true)) {
+        if (! in_array($group, ['all', 'equities', 'cse', 'india', 'markets'], true)) {
             $this->error('Invalid sync group.');
 
             return self::INVALID;
@@ -45,18 +45,20 @@ class SyncInstrumentCatalogCommand extends Command
 
         try {
             $jobs = [];
-            if ($group !== 'markets') {
+            if (in_array($group, ['all', 'equities', 'cse'], true)) {
                 $jobs[] = ['cse', 'STOCKS', '', fn () => $listings->cse()];
+            }
+            if (in_array($group, ['all', 'equities', 'india'], true)) {
                 $jobs[] = ['nse_main', 'STOCKS', '', fn () => $listings->nse()];
                 $jobs[] = ['nse_sme', 'STOCKS', '', fn () => $listings->nse(sme: true)];
                 $jobs[] = ['bse', 'STOCKS', '', fn () => $listings->bse()];
+                $jobs[] = ['configured', 'STOCKS', '', fn () => $this->configuredStocks($engine)];
             }
 
-            if ($group !== 'equities') {
+            if (in_array($group, ['all', 'markets'], true)) {
                 foreach (['FOREX', 'DERIV', 'COMMODITY', 'INDICES'] as $market) {
                     $jobs[] = ['configured', $market, '', fn () => $this->configuredMarket($engine, $market)];
                 }
-                $jobs[] = ['configured', 'STOCKS', '', fn () => $this->configuredStocks($engine)];
                 $jobs[] = ['binance', 'CRYPTO', 'SPOT', fn () => $this->freshBinance(app(BinanceSpotCatalogService::class)->catalog())];
                 $jobs[] = ['binance', 'CRYPTO', 'FUTURES', fn () => $this->freshBinance(app(BinanceFuturesCatalogService::class)->catalog())];
 
