@@ -17,14 +17,14 @@ use Throwable;
 
 class SyncInstrumentCatalogCommand extends Command
 {
-    protected $signature = 'tradex:instruments:sync {--group=all : all, equities, cse, india, us, or markets}';
+    protected $signature = 'tradex:instruments:sync {--group=all : all, equities, cse, india, us, markets, forex, indices-commodities, or continuous}';
 
     protected $description = 'Sync the Screener instrument catalog from configured and exchange sources';
 
     public function handle(InstrumentCatalog $catalog, InstrumentListingSources $listings, ScreenerEngine $engine): int
     {
         $group = $this->option('group');
-        if (! in_array($group, ['all', 'equities', 'cse', 'india', 'us', 'markets'], true)) {
+        if (! in_array($group, ['all', 'equities', 'cse', 'india', 'us', 'markets', 'forex', 'indices-commodities', 'continuous'], true)) {
             $this->error('Invalid sync group.');
 
             return self::INVALID;
@@ -61,21 +61,28 @@ class SyncInstrumentCatalogCommand extends Command
                 $jobs[] = ['configured_broker', 'STOCKS', '', fn () => $this->unmappedBrokerStocks($engine)];
             }
 
-            if (in_array($group, ['all', 'markets'], true)) {
-                foreach (['FOREX', 'DERIV', 'COMMODITY', 'INDICES'] as $market) {
-                    $jobs[] = ['configured', $market, '', fn () => $this->configuredMarket($engine, $market)];
+            if (in_array($group, ['all', 'markets', 'forex'], true)) {
+                $jobs[] = ['configured', 'FOREX', '', fn () => $this->configuredForex($engine)];
+                if (config('tradex_screener.providers.forex_ctrader.enabled')) {
+                    $jobs[] = ['forex_ctrader', 'FOREX', '', fn () => app(CTraderForexCatalogService::class)->catalog()['symbols']];
                 }
+            }
+
+            if (in_array($group, ['all', 'markets', 'indices-commodities'], true)) {
+                foreach (['COMMODITY', 'INDICES'] as $market) {
+                    $jobs[] = ['configured', $market, '', fn () => $engine->symbols($market)];
+                }
+                if (config('tradex_screener.providers.commodity_ctrader.enabled')) {
+                    $jobs[] = ['commodity_ctrader', 'COMMODITY', '', fn () => app(CTraderCommodityCatalogService::class)->catalog()['symbols']];
+                }
+            }
+
+            if (in_array($group, ['all', 'markets', 'continuous'], true)) {
+                $jobs[] = ['configured', 'DERIV', '', fn () => $engine->symbols('DERIV')];
                 $jobs[] = ['binance', 'CRYPTO', 'SPOT', fn () => $this->freshBinance(app(BinanceSpotCatalogService::class)->catalog())];
                 $jobs[] = ['binance', 'CRYPTO', 'FUTURES', fn () => $this->freshBinance(app(BinanceFuturesCatalogService::class)->catalog())];
-
-                foreach ([
-                    ['forex_ctrader', 'FOREX', CTraderForexCatalogService::class],
-                    ['commodity_ctrader', 'COMMODITY', CTraderCommodityCatalogService::class],
-                    ['deriv', 'DERIV', CTraderDerivCatalogService::class],
-                ] as [$provider, $market, $service]) {
-                    if (config('tradex_screener.providers.'.$provider.'.enabled')) {
-                        $jobs[] = [$provider, $market, '', fn () => app($service)->catalog()['symbols']];
-                    }
+                if (config('tradex_screener.providers.deriv.enabled')) {
+                    $jobs[] = ['deriv', 'DERIV', '', fn () => app(CTraderDerivCatalogService::class)->catalog()['symbols']];
                 }
             }
 
@@ -106,13 +113,9 @@ class SyncInstrumentCatalogCommand extends Command
         return $catalog['symbols'] ?? [];
     }
 
-    private function configuredMarket(ScreenerEngine $engine, string $market): array
+    private function configuredForex(ScreenerEngine $engine): array
     {
-        $symbols = $engine->symbols($market);
-        if ($market !== 'FOREX') {
-            return $symbols;
-        }
-
+        $symbols = $engine->symbols('FOREX');
         $registered = array_fill_keys(array_column($symbols, 'symbol'), true);
         foreach ((array) config('ic_markets_forex.instruments', []) as $symbol => $metadata) {
             if (! isset($registered[$symbol])) {

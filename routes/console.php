@@ -178,6 +178,24 @@ Schedule::command('tradex:instruments:sync --group=us')
         && now('America/New_York')->format('H:i') < '16:00')
     ->withoutOverlapping(15);
 
-Schedule::command('tradex:instruments:sync --group=markets')
+// IC Markets server time is New York time plus seven hours.
+foreach (['forex' => '17:01', 'indices-commodities' => '18:00'] as $group => $reopen) {
+    Schedule::command('tradex:instruments:sync --group='.$group)
+        ->everyFifteenMinutes()
+        ->when(function () use ($reopen): bool {
+            $now = now('America/New_York');
+            $time = $now->format('H:i');
+
+            return match ($now->dayOfWeekIso) {
+                5 => $time < '16:57',
+                6 => false,
+                7 => $time >= $reopen,
+                default => true,
+            };
+        })
+        ->withoutOverlapping(15);
+}
+
+Schedule::command('tradex:instruments:sync --group=continuous')
     ->everyFifteenMinutes()
     ->withoutOverlapping(15);

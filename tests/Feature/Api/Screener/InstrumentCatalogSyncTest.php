@@ -136,6 +136,60 @@ class InstrumentCatalogSyncTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_weekend_schedules_pause_ic_markets_but_keep_binance_running(): void
+    {
+        $events = collect(app(Schedule::class)->events());
+        foreach ([
+            ['2026-12-11 16:45', true, true],
+            ['2026-12-11 17:00', false, false],
+            ['2026-12-12 12:00', false, false],
+            ['2026-12-13 17:00', false, false],
+            ['2026-12-13 17:15', true, false],
+            ['2026-12-13 18:00', true, true],
+            ['2026-12-13 18:15', true, true],
+        ] as [$time, $forex, $indicesAndCommodities]) {
+            $this->travelTo(Carbon::parse($time, 'America/New_York'));
+            foreach (['forex' => $forex, 'indices-commodities' => $indicesAndCommodities, 'continuous' => true] as $group => $expected) {
+                $event = $events->first(fn ($event) => str_contains($event->command ?? '', 'tradex:instruments:sync --group='.$group));
+                $this->assertNotNull($event);
+                $this->assertSame($expected, $event->isDue($this->app) && $event->filtersPass($this->app), "$group $time");
+            }
+        }
+        $this->travelBack();
+    }
+
+    public function test_scheduled_groups_only_sync_their_assigned_markets(): void
+    {
+        config()->set([
+            'tradex_screener.providers.forex_ctrader.enabled' => false,
+            'tradex_screener.providers.commodity_ctrader.enabled' => false,
+            'tradex_screener.providers.deriv.enabled' => false,
+        ]);
+        Http::preventStrayRequests();
+        foreach ([BinanceSpotCatalogService::class, BinanceFuturesCatalogService::class] as $service) {
+            $this->mock($service)->shouldReceive('catalog')->once()->andReturn([
+                'source' => 'BINANCE_LIVE',
+                'symbols' => [['symbol' => 'NEWUSDT']],
+            ]);
+        }
+
+        $this->artisan('tradex:instruments:sync --group=continuous')->assertSuccessful();
+        $this->assertSame(['CRYPTO', 'DERIV'], DB::table('screener_instruments')->distinct()
+            ->orderBy('market')->pluck('market')->all());
+        $this->assertSame(['FUTURES', 'SPOT'], DB::table('screener_instruments')->where('market', 'CRYPTO')
+            ->orderBy('segment')->pluck('segment')->all());
+
+        $this->artisan('tradex:instruments:sync --group=forex')->assertSuccessful();
+        $this->assertDatabaseHas('screener_instruments', ['market' => 'FOREX']);
+        $this->assertDatabaseMissing('screener_instruments', ['market' => 'INDICES']);
+        $this->assertDatabaseMissing('screener_instruments', ['market' => 'COMMODITY']);
+
+        $this->artisan('tradex:instruments:sync --group=indices-commodities')->assertSuccessful();
+        $this->assertDatabaseHas('screener_instruments', ['market' => 'INDICES']);
+        $this->assertDatabaseHas('screener_instruments', ['market' => 'COMMODITY']);
+        Http::assertNothingSent();
+    }
+
     public function test_incomplete_snapshots_keep_the_previous_catalog(): void
     {
         $catalog = app(InstrumentCatalog::class);
