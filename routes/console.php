@@ -32,6 +32,14 @@ Schedule::command('tradex:notifications:sweep')
         )
     );
 
+Schedule::command('tradex:notifications:economic-news')
+    ->everyMinute()
+    ->withoutOverlapping(5)
+    ->when(
+        fn (): bool => (bool) config('tradex_notification_automation.enabled')
+            && (bool) config('tradex_notification_automation.events.economic_news')
+    );
+
 Schedule::command('tradex:push:sweep')
     ->everyMinute()
     ->withoutOverlapping(5)

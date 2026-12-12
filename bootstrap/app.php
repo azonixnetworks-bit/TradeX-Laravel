@@ -3,6 +3,7 @@
 use App\Console\Commands\ActivityReadinessCheckCommand;
 use App\Console\Commands\AdminReleaseCheckCommand;
 use App\Console\Commands\MobileApiReleaseCheckCommand;
+use App\Console\Commands\EconomicNewsNotificationCommand;
 use App\Console\Commands\NowPaymentsCheckCommand;
 use App\Console\Commands\OperationalSecuritySweepCommand;
 use App\Console\Commands\PruneTradeJournalCommand;
@@ -46,6 +47,7 @@ return Application::configure(basePath: dirname(__DIR__))
         PruneUserActivityCommand::class,
         AdminReleaseCheckCommand::class,
         MobileApiReleaseCheckCommand::class,
+        EconomicNewsNotificationCommand::class,
         NowPaymentsCheckCommand::class,
         PruneTradeJournalCommand::class,
         StripeCheckCommand::class,

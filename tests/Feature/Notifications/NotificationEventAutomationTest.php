@@ -3,6 +3,7 @@
 namespace Tests\Feature\Notifications;
 
 use App\Models\DailyTradeIdea;
+use App\Models\EconomicEvent;
 use App\Models\NotificationAutomationEvent;
 use App\Models\NotificationMessage;
 use App\Models\TradeIdea;
@@ -39,6 +40,47 @@ class NotificationEventAutomationTest extends TestCase
         CarbonImmutable::setTestNow();
 
         parent::tearDown();
+    }
+
+    public function test_economic_news_and_no_trade_zone_alerts_are_distinct_and_deduplicated(): void
+    {
+        config()->set('tradex_notification_automation.events.economic_news', true);
+        $now = CarbonImmutable::parse('2026-12-12 12:00:00', 'UTC');
+        CarbonImmutable::setTestNow($now);
+
+        $event = [
+            'title' => 'Economic calendar release',
+            'currency' => 'USD',
+            'origin' => 'MANUAL',
+            'is_published' => true,
+            'impact' => EconomicEvent::IMPACT_HIGH,
+            'status' => EconomicEvent::STATUS_SCHEDULED,
+        ];
+        EconomicEvent::query()->create([
+            ...$event,
+            'scheduled_at_utc' => $now,
+            'released_at' => $now,
+            'status' => EconomicEvent::STATUS_RELEASED,
+        ]);
+        EconomicEvent::query()->create([...$event, 'scheduled_at_utc' => $now->addMinutes(30)]);
+        EconomicEvent::query()->create([
+            ...$event,
+            'scheduled_at_utc' => $now->addMinutes(30),
+            'status' => EconomicEvent::STATUS_CANCELLED,
+        ]);
+        EconomicEvent::query()->create([
+            ...$event,
+            'scheduled_at_utc' => $now->addMinutes(30),
+            'impact' => EconomicEvent::IMPACT_LOW,
+        ]);
+
+        $this->artisan('tradex:notifications:economic-news')->assertSuccessful();
+        $this->artisan('tradex:notifications:economic-news')->assertSuccessful();
+
+        $this->assertEqualsCanonicalizing([
+            'ECONOMIC_NEWS_PUBLISHED',
+            'NO_TRADE_ZONE_STARTED',
+        ], NotificationAutomationEvent::query()->pluck('event_type')->all());
     }
 
     public function test_publisher_is_idempotent_and_premium_audience_is_enforced(): void

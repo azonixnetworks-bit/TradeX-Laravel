@@ -46,6 +46,40 @@ class FcmPushProvider
             rawurlencode($projectId)
         );
 
+        $scoped = (bool) config('tradex_push.fcm.trade_alerts_only');
+        $type = $scoped
+            ? TradeAlertPushEvents::typeFor($message)
+            : null;
+        if ($scoped && $type === null) {
+            return PushProviderResult::permanent(null, 'FCM_TRADE_ALERTS_ONLY');
+        }
+        $data = [
+            'type' => 'TRADEX_NOTIFICATION',
+            'receipt_uuid' => (string) $receipt->uuid,
+            'notification_uuid' => (string) $message->uuid,
+            'category' => (string) $message->category,
+            'priority' => (string) $message->priority,
+        ];
+        $safeBody = (string) config('tradex_push.privacy_safe_body', 'You have a new notification.');
+        $payload = ['token' => $deviceToken];
+        if ($type !== null) {
+            $data['event_type'] = $type;
+            $data['recipient_user_uuid'] = (string) $receipt->user?->uuid;
+            $data['body'] = $safeBody;
+            $payload['android'] = ['priority' => 'high', 'ttl' => '600s'];
+        } else {
+            $payload['notification'] = [
+                'title' => (string) config('tradex_push.privacy_safe_title', 'TradeX OS'),
+                'body' => $safeBody,
+            ];
+            $payload['android'] = [
+                'priority' => $message->priority === NotificationMessage::PRIORITY_NORMAL
+                    ? 'normal'
+                    : 'high',
+            ];
+        }
+        $payload['data'] = $data;
+
         try {
             $response = Http::withToken($accessToken)
                 ->acceptJson()
@@ -53,35 +87,7 @@ class FcmPushProvider
                     'tradex_push.fcm.timeout_seconds',
                     10
                 ))
-                ->post($endpoint, [
-                    'message' => [
-                        'token' => $deviceToken,
-                        'notification' => [
-                            'title' => (string) config(
-                                'tradex_push.privacy_safe_title',
-                                'TradeX OS'
-                            ),
-                            'body' => (string) config(
-                                'tradex_push.privacy_safe_body',
-                                'You have a new notification.'
-                            ),
-                        ],
-                        'data' => [
-                            'type' => 'TRADEX_NOTIFICATION',
-                            'receipt_uuid' => (string) $receipt->uuid,
-                            'notification_uuid' => (string) $message->uuid,
-                            'category' => (string) $message->category,
-                            'priority' => (string) $message->priority,
-                        ],
-                        'android' => [
-                            'priority' =>
-                                $message->priority
-                                    === NotificationMessage::PRIORITY_NORMAL
-                                        ? 'normal'
-                                        : 'high',
-                        ],
-                    ],
-                ]);
+                ->post($endpoint, ['message' => $payload]);
         } catch (ConnectionException) {
             return PushProviderResult::transient(
                 null,

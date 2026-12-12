@@ -35,6 +35,7 @@ return [
     ],
 
     'fcm' => [
+        'trade_alerts_only' => (bool) env('TRADEX_PUSH_FCM_TRADE_ALERTS_ONLY', false),
         'enabled' => (bool) env('TRADEX_PUSH_FCM_ENABLED', false),
         'project_id' => env('TRADEX_PUSH_FCM_PROJECT_ID'),
         'credentials_path' => env('GOOGLE_APPLICATION_CREDENTIALS'),

@@ -171,6 +171,12 @@ class PushDeliveryService
                     ];
                 }
 
+                if ($token->provider === PushDeviceToken::PROVIDER_FCM
+                    && config('tradex_push.fcm.trade_alerts_only')
+                    && TradeAlertPushEvents::typeFor($message) === null) {
+                    return ['outcome' => $this->skip($delivery, 'FCM_TRADE_ALERTS_ONLY')];
+                }
+
                 try {
                     $plainToken = $token->revealToken();
                 } catch (Throwable) {

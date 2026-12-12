@@ -3,6 +3,7 @@
 namespace Tests\Feature\Api\Push;
 
 use App\Jobs\SendPushDeliveryJob;
+use App\Models\NotificationAutomationEvent;
 use App\Models\NotificationMessage;
 use App\Models\PushDeviceToken;
 use App\Models\PushNotificationDelivery;
@@ -318,6 +319,41 @@ class PushNotificationApiTest extends TestCase
                 && is_string($encoded)
                 && ! str_contains($encoded, $message->body)
                 && ! str_contains($encoded, $message->title);
+        });
+    }
+
+    public function test_trade_alert_scope_sends_only_the_allowed_event_as_data(): void
+    {
+        config()->set('tradex_push.enabled', true);
+        config()->set('tradex_push.fcm.enabled', true);
+        config()->set('tradex_push.fcm.trade_alerts_only', true);
+        config()->set('tradex_push.fcm.project_id', 'tradex-test');
+        $this->mock(FcmAccessTokenProvider::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('token')->once()->andReturn('oauth-test-token');
+        });
+        Http::fake(['https://fcm.googleapis.com/*' => Http::response(['name' => 'alert'], 200)]);
+
+        [$allowed, $message, $receipt] = $this->deliveryFixture('Private referral details');
+        NotificationAutomationEvent::query()->create([
+            'event_key' => hash('sha256', 'test:affiliate-referral'),
+            'event_type' => 'AFFILIATE_REFERRAL_JOINED',
+            'payload' => [],
+            'status' => NotificationAutomationEvent::STATUS_PROCESSED,
+            'notification_message_id' => $message->getKey(),
+        ]);
+        [$excluded] = $this->deliveryFixture('Unrelated announcement');
+
+        app(PushDeliveryService::class)->deliver($excluded->getKey());
+        app(PushDeliveryService::class)->deliver($allowed->getKey());
+
+        Http::assertSentCount(1);
+        Http::assertSent(function (HttpRequest $request) use ($receipt): bool {
+            $message = $request->data()['message'];
+            return ! isset($message['notification'])
+                && $message['data']['event_type'] === 'AFFILIATE_REFERRAL_JOINED'
+                && $message['data']['receipt_uuid'] === $receipt->uuid
+                && $message['data']['recipient_user_uuid'] === $receipt->user->uuid
+                && ! str_contains(json_encode($message), 'Private referral details');
         });
     }
 

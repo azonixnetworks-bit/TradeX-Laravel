@@ -84,6 +84,17 @@ class PushFanoutService
             ->where('d.is_active', true)
             ->where('d.is_trusted', true)
             ->whereNull('d.revoked_at')
+            ->when(config('tradex_push.fcm.trade_alerts_only'), function ($query): void {
+                $query->where(function ($providers): void {
+                    $providers->where('p.provider', '<>', 'FCM')
+                        ->orWhereExists(function ($events): void {
+                            $events->selectRaw('1')
+                                ->from('notification_automation_events as alert_event')
+                                ->whereColumn('alert_event.notification_message_id', 'n.id')
+                                ->whereIn('alert_event.event_type', array_keys(TradeAlertPushEvents::TITLES));
+                        });
+                });
+            })
             ->orderBy('r.id')
             ->orderBy('p.id')
             ->limit($limit)
