@@ -45,6 +45,7 @@ return [
     ],
 
     'events' => [
+        'economic_news' => env('TRADEX_NOTIFICATION_EVENT_ECONOMIC_NEWS', false),
         'trade_ideas' => env(
             'TRADEX_NOTIFICATION_EVENT_TRADE_IDEAS',
             true
